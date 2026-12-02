@@ -1,0 +1,8 @@
+# Used automatically by BuildKit for deploy/dokploy/Dockerfile.
+**/node_modules
+**/.next
+**/target
+backend/data
+deploy/garage/generated.*
+.git
+.moon/cache
