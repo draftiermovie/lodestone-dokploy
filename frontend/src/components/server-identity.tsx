@@ -13,7 +13,7 @@ import { ServerAddress } from "@/components/server-address";
 import { ServerAvatar } from "@/components/server-avatar";
 import { LiveStatusBadge, ServerPowerControls } from "@/components/server-live";
 import { apiGet } from "@/lib/api";
-import { softwareLabel } from "@/lib/software";
+import { runtimeLabel } from "@/lib/software";
 import type { ServerResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -100,11 +100,15 @@ export async function ServerIdentity({ serverId }: { serverId: number }) {
             </Fact>
             <Fact
               icon={BoxesIcon}
-              label={server.kind === "docker" ? "Image" : "Software"}
+              label={
+                server.kind === "docker"
+                  ? "Image"
+                  : server.kind === "database"
+                    ? "Engine"
+                    : "Software"
+              }
             >
-              {server.kind === "docker"
-                ? (server.image ?? "Docker")
-                : softwareLabel(server.software)}
+              {runtimeLabel(server)}
             </Fact>
             <Fact icon={UserIcon} label="Owner">
               {server.owner.username}

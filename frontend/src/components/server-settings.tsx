@@ -2,6 +2,7 @@
 
 import {
   ContainerIcon,
+  Database01Icon,
   FileCodeIcon,
   InfoIcon,
   LayoutTemplateIcon,
@@ -42,7 +43,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/files";
 import { syncMinecraftIcon } from "@/lib/minecraft-icon";
-import { softwareLabel } from "@/lib/software";
+import { runtimeLabel } from "@/lib/software";
 import type { Server, ServerResponse, UserSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -189,13 +190,11 @@ export function ServerSettings({
       ? ContainerIcon
       : server.kind === "blank"
         ? FileCodeIcon
-        : ServerIcon;
-  const runtimeLabel =
-    server.kind === "docker"
-      ? (server.image ?? "Docker image")
-      : server.kind === "blank"
-        ? "Blank project"
-        : softwareLabel(server.software);
+        : server.kind === "database"
+          ? Database01Icon
+          : ServerIcon;
+  const runtimeText =
+    server.kind === "blank" ? "Blank project" : runtimeLabel(server);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
@@ -452,7 +451,7 @@ export function ServerSettings({
               </span>
               <div className="min-w-0">
                 <p className="truncate font-mono text-sm font-medium">
-                  {runtimeLabel}
+                  {runtimeText}
                 </p>
                 <p className="text-xs text-muted-foreground capitalize">
                   {server.kind} service

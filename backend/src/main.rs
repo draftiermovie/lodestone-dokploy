@@ -5,6 +5,7 @@ mod auth;
 mod avatars;
 mod collections;
 mod containers;
+mod databases;
 mod db;
 mod files;
 mod invites;
@@ -62,7 +63,6 @@ async fn main() {
             std::time::Duration::from_secs(10 * 60),
         )),
     };
-    collections::ensure_databases_collection(&state.db).await;
     servers::recover_interrupted(&state)
         .await
         .expect("failed to recover interrupted servers");
@@ -106,6 +106,7 @@ async fn main() {
                 .delete(services::delete),
         )
         .route("/v0/services/{key}/versions", get(services::versions))
+        .route("/v0/databases/engines", get(databases::engines))
         .route(
             "/v0/admin/collections",
             get(collections::list).post(collections::create),

@@ -125,6 +125,8 @@ pub enum ServerKind {
     Minecraft,
     Docker,
     Blank,
+    /// A database engine (PostgreSQL, Redis, ...), see `databases.rs`.
+    Database,
 }
 
 impl ServerKind {
@@ -133,6 +135,7 @@ impl ServerKind {
             Self::Minecraft => "minecraft",
             Self::Docker => "docker",
             Self::Blank => "blank",
+            Self::Database => "database",
         }
     }
 
@@ -140,6 +143,7 @@ impl ServerKind {
         match value {
             "docker" => Self::Docker,
             "blank" => Self::Blank,
+            "database" => Self::Database,
             _ => Self::Minecraft,
         }
     }

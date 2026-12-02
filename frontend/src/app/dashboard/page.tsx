@@ -18,7 +18,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { apiGet } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { softwareLabel } from "@/lib/software";
+import { runtimeLabel } from "@/lib/software";
 import type { ServersResponse } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Servers" };
@@ -121,11 +121,7 @@ async function Dashboard() {
                   <dt className="sr-only">Type</dt>
                   <dd className="inline-flex items-center gap-1.5">
                     <HugeiconsIcon icon={BoxesIcon} className="size-3.5" />
-                    {server.kind === "blank"
-                      ? "Project"
-                      : server.kind === "docker"
-                        ? (server.image ?? "Docker")
-                        : softwareLabel(server.software)}
+                    {runtimeLabel(server)}
                   </dd>
                   <dt className="sr-only">Owner</dt>
                   <dd className="inline-flex items-center gap-1.5">

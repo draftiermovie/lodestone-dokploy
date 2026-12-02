@@ -12,6 +12,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import type {
   CollectionsResponse,
+  DatabaseEnginesResponse,
   ServicesResponse,
   UsersResponse,
 } from "@/lib/types";
@@ -48,11 +49,14 @@ async function Create() {
   if (!user) redirect("/login");
   if (!can(user, "servers.create")) redirect("/dashboard");
 
-  const [userData, collectionData, serviceData] = await Promise.all([
-    apiGet<UsersResponse>("/v0/users"),
-    apiGet<CollectionsResponse>("/v0/admin/collections"),
-    apiGet<ServicesResponse>("/v0/admin/services"),
-  ]);
+  const [userData, collectionData, serviceData, engineData] = await Promise.all(
+    [
+      apiGet<UsersResponse>("/v0/users"),
+      apiGet<CollectionsResponse>("/v0/admin/collections"),
+      apiGet<ServicesResponse>("/v0/admin/services"),
+      apiGet<DatabaseEnginesResponse>("/v0/databases/engines"),
+    ],
+  );
   const users = userData?.users ?? [];
 
   // Collections become template groups; members whose definition is missing
@@ -72,6 +76,11 @@ async function Create() {
     .filter((group) => group.services.length > 0);
 
   return (
-    <CreateServerForm currentUser={user} users={users} templates={templates} />
+    <CreateServerForm
+      currentUser={user}
+      users={users}
+      templates={templates}
+      engines={engineData?.engines ?? []}
+    />
   );
 }

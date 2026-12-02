@@ -452,6 +452,12 @@ pub fn parse_service(key: &str, source: &str) -> Result<ServiceDefinition, Strin
         }
     }
     let jar_api = match raw.kind {
+        ServerKind::Database => {
+            return Err(
+                "Databases are created with the Database option when creating a server, not from service templates."
+                    .into(),
+            );
+        }
         ServerKind::Minecraft => {
             if !image.is_empty() {
                 return Err(
@@ -1073,6 +1079,7 @@ ONLINE_MODE = true
                 "dot software",
                 "name = \"x\"\nkind = \"minecraft\"\nsoftware = \"..\"",
             ),
+            ("database kind", "name = \"x\"\nkind = \"database\""),
             ("docker without image", "name = \"x\"\nkind = \"docker\""),
             (
                 "port on minecraft",

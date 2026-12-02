@@ -25,7 +25,7 @@ Today, Minecraft is the first fully supported workload. The platform underneath 
 | Route-based multi-tab editor with diagnostics and completions | Shipped |
 | Settings, owner selection, server icons, activity log | Shipped |
 | Sub-users with per-capability permissions | Shipped |
-| **Databases** — PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey: private by default, generated passwords, Database tab with connection strings | Shipped |
+| **Databases** — a server kind like Minecraft: PostgreSQL, MySQL, MariaDB, MongoDB, Redis or Valkey with a version picker, private by default, generated passwords, Database tab with connection strings | Shipped |
 | **Web services** — deploy, proxy, and manage app containers | On the roadmap |
 | **Discord bots** — tokens, restarts, and log streaming | On the roadmap |
 | Managed database users/backups, scheduled tasks, backups, API keys, multi-node | On the roadmap |

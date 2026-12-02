@@ -4,6 +4,7 @@ import {
   BlocksIcon,
   ChevronLeftIcon,
   ContainerIcon,
+  Database01Icon,
   FileCodeIcon,
   Layers01Icon,
   LoaderCircleIcon,
@@ -39,6 +40,7 @@ import { serviceSummary } from "@/lib/services";
 import { softwareOptions } from "@/lib/software";
 import type {
   ApiErrorBody,
+  DatabaseEngine,
   PortSuggestion,
   ServerResponse,
   ServerSoftware,
@@ -58,7 +60,7 @@ const MAX_CPU = 32;
 const MIN_PIDS = 64;
 const MAX_PIDS = 4096;
 
-export type CreateMode = "minecraft" | "docker" | "blank";
+export type CreateMode = "minecraft" | "docker" | "database" | "blank";
 
 /** A collection and its (valid) services, offered as server templates. */
 export type TemplateGroup = {
@@ -97,6 +99,12 @@ const modes: Array<{
     icon: ContainerIcon,
   },
   {
+    mode: "database",
+    label: "Database",
+    hint: "PostgreSQL, MySQL, Redis and more",
+    icon: Database01Icon,
+  },
+  {
     mode: "blank",
     label: "Blank",
     hint: "Start with an empty compose.yaml",
@@ -119,6 +127,12 @@ const copy: Record<
     description:
       "Run any container image and manage its files and logs from the panel.",
     action: "Create service",
+  },
+  database: {
+    title: "Create database",
+    description:
+      "Pick an engine and version. A password is generated and the database is private by default.",
+    action: "Create database",
   },
   blank: {
     title: "Create blank project",
@@ -194,13 +208,21 @@ export function CreateServerForm({
   currentUser,
   users,
   templates,
+  engines,
 }: {
   currentUser: User;
   users: UserSummary[];
   templates: TemplateGroup[];
+  /** Engines offered for database servers. */
+  engines: DatabaseEngine[];
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<CreateMode>("minecraft");
+  const [engineKey, setEngineKey] = useState(engines[0]?.key ?? "");
+  const [engineVersion, setEngineVersion] = useState(
+    engines[0]?.versions[0] ?? "",
+  );
+  const engine = engines.find((item) => item.key === engineKey) ?? null;
   const [templateChoice, setTemplateChoice] = useState(NO_TEMPLATE);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -350,6 +372,10 @@ export function CreateServerForm({
       toast.error("Accept the Minecraft EULA to create this server.");
       return;
     }
+    if (mode === "database" && !engine) {
+      toast.error("Choose a database engine.");
+      return;
+    }
 
     setError(null);
     setPending(true);
@@ -389,6 +415,9 @@ export function CreateServerForm({
           ...(mode === "minecraft" && build.trim()
             ? { build: build.trim() }
             : {}),
+          ...(mode === "database" && engine
+            ? { engine: engine.key, version: engineVersion }
+            : {}),
           ...(template
             ? {
                 service: template.key,
@@ -414,7 +443,9 @@ export function CreateServerForm({
       router.push(
         mode === "blank"
           ? `/dashboard/servers/${server.id}/settings`
-          : `/dashboard/servers/${server.id}`,
+          : mode === "database"
+            ? `/dashboard/servers/${server.id}/database`
+            : `/dashboard/servers/${server.id}`,
       );
     } catch (cause) {
       const message =
@@ -538,7 +569,7 @@ export function CreateServerForm({
               Pick the kind of workload for this service.
             </p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {modes.map(({ mode: option, label, hint, icon: Icon }) => (
               <Button
                 key={option}
@@ -548,13 +579,18 @@ export function CreateServerForm({
                 onClick={() => {
                   setMode(option);
                   setError(null);
+                  // Databases start private; everything else public.
+                  setPublicPort(option !== "database");
+                  if (option === "database" && engine) {
+                    setMemoryMb(String(engine.memoryMb));
+                  }
                   // Picking a workload by hand leaves the template behind.
                   if (template && template.kind !== option) {
                     setTemplateChoice(NO_TEMPLATE);
                   }
                 }}
                 className={cn(
-                  "relative h-auto flex-col items-center gap-2 rounded-xl p-4 text-left",
+                  "relative h-auto flex-col items-center gap-2 rounded-xl p-4 text-center whitespace-normal",
                   mode === option
                     ? "border-[var(--granite-clay)] bg-[var(--granite-clay)]/5 ring-1 ring-[var(--granite-clay)]/25"
                     : "hover:border-foreground/20",
@@ -609,7 +645,9 @@ export function CreateServerForm({
                   ? "Survival"
                   : mode === "docker"
                     ? "My app"
-                    : "My project"
+                    : mode === "database"
+                      ? "App database"
+                      : "My project"
               }
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -717,6 +755,87 @@ export function CreateServerForm({
                   Recorded with the server for reference.
                 </p>
               </div>
+            </div>
+          )}
+
+          {mode === "database" && (
+            <div className="grid gap-4">
+              <fieldset className="grid gap-2">
+                <legend className="mb-2 text-sm font-medium">
+                  Engine
+                  <RequiredMark />
+                </legend>
+                {engines.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No engines are available. Restart the API to load them.
+                  </p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {engines.map((item) => (
+                      <Button
+                        key={item.key}
+                        type="button"
+                        variant="outline"
+                        aria-pressed={engineKey === item.key}
+                        onClick={() => {
+                          setEngineKey(item.key);
+                          setEngineVersion(item.versions[0] ?? "");
+                          setMemoryMb(String(item.memoryMb));
+                        }}
+                        className={cn(
+                          "h-auto flex-col items-start gap-0.5 rounded-lg p-3 text-left whitespace-normal",
+                          engineKey === item.key
+                            ? "border-[var(--granite-clay)] bg-[var(--granite-clay)]/5 ring-1 ring-[var(--granite-clay)]/25"
+                            : "hover:border-foreground/20",
+                        )}
+                      >
+                        <span className="font-medium">{item.name}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {item.description}
+                        </span>
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+              {engine && (
+                <div className="grid gap-2">
+                  <Label htmlFor="server-engine-version">
+                    Version
+                    <RequiredMark />
+                  </Label>
+                  <Select
+                    items={engine.versions.map((value) => ({
+                      value,
+                      label: `${engine.name} ${value}`,
+                    }))}
+                    value={engineVersion}
+                    onValueChange={(value) => {
+                      if (value !== null) setEngineVersion(value);
+                    }}
+                  >
+                    <SelectTrigger
+                      id="server-engine-version"
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {engine.versions.map((value, index) => (
+                        <SelectItem key={value} value={value}>
+                          {engine.name} {value}
+                          {index === 0 ? " (latest)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Listens on port {engine.containerPort} inside its container.
+                    A password is generated; connection details appear on the
+                    server's Database tab.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

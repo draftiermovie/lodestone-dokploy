@@ -76,7 +76,24 @@ export type UsersResponse = {
 export type ServerStatus = "provisioning" | "ready" | "failed";
 
 /** What kind of workload a service runs. */
-export type ServerKind = "minecraft" | "docker" | "blank";
+export type ServerKind = "minecraft" | "docker" | "blank" | "database";
+
+/** A database engine offered by `GET /v0/databases/engines`. */
+export type DatabaseEngine = {
+  /** Stored as the server's `software`, e.g. `postgresql`. */
+  key: string;
+  name: string;
+  description: string;
+  /** Newest (the default) first. */
+  versions: string[];
+  containerPort: number;
+  scheme: ConnectionScheme;
+  user: string;
+  database: string;
+  memoryMb: number;
+};
+
+export type DatabaseEnginesResponse = { engines: DatabaseEngine[] };
 
 /** Server software, passed to the itzg image as `TYPE`. */
 export type ServerSoftware =

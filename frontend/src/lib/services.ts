@@ -4,6 +4,7 @@ export const kindLabels: Record<ServerKind, string> = {
   minecraft: "Minecraft",
   docker: "Docker",
   blank: "Blank",
+  database: "Database",
 };
 
 /** Default JAR API used by Minecraft-style service definitions. */

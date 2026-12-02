@@ -366,6 +366,10 @@ pub struct CreateServerInput {
     /// Optional build of the selected version.
     #[serde(default)]
     build: Option<String>,
+    /// Database engine for `kind: "database"` (see `databases.rs`); its
+    /// version is taken from `version`, defaulting to the newest.
+    #[serde(default)]
+    engine: Option<String>,
     /// Whether the host port is reachable from other machines. Defaults to
     /// the template's exposure (database templates are private).
     #[serde(default)]
@@ -1154,7 +1158,11 @@ pub async fn create_server(
     // is generated once per server and written to a credentials file.
     let mut credentials = None;
     let mut connection = String::new();
+    // Databases are private unless asked otherwise.
     let exposure = input.exposure.unwrap_or_else(|| {
+        if kind == ServerKind::Database {
+            return Exposure::Private;
+        }
         template
             .as_ref()
             .map_or(Exposure::Public, |service| service.exposure)
@@ -1196,6 +1204,59 @@ pub async fn create_server(
             ..TemplateSettings::default()
         });
     let mut settings = settings;
+    let mut image = image;
+    let mut defaults = defaults;
+    let mut software_key = software.as_str().to_string();
+    let mut stored_version = version.map(str::to_string);
+
+    // Database servers come from a built-in engine instead of a template.
+    if kind == ServerKind::Database {
+        if template.is_some() {
+            return Err(bad_request(
+                "Database servers are not created from service templates.",
+            ));
+        }
+        let engine = input
+            .engine
+            .as_deref()
+            .map(str::trim)
+            .and_then(crate::databases::Engine::find)
+            .ok_or_else(|| bad_request("Choose a database engine."))?;
+        let chosen = engine.version(version).ok_or_else(|| {
+            bad_request(format!(
+                "{} {} is not available. Choose one of: {}.",
+                engine.name,
+                version.unwrap_or_default(),
+                engine.versions.join(", ")
+            ))
+        })?;
+        let password = generate_password();
+        image = engine.image(chosen);
+        settings = TemplateSettings {
+            env: engine.env(&password),
+            command: engine.command(),
+            jar_api: None,
+            software_name: None,
+            container_port: Some(engine.container_port),
+            exposure,
+            network_alias: None,
+        };
+        credentials = Some(credentials_file(
+            &format!("{} {chosen}", engine.name),
+            &engine.generated_env(&password),
+        ));
+        connection = serde_json::to_string(&StoredConnection {
+            scheme: engine.scheme,
+            user: engine.user.to_string(),
+            password,
+            database: engine.database.to_string(),
+            container_port: engine.container_port,
+        })
+        .unwrap_or_default();
+        defaults = engine.default_limits();
+        software_key = engine.key.to_string();
+        stored_version = Some(chosen.to_string());
+    }
 
     let limits = Limits {
         memory_mb: input.memory_mb.unwrap_or(defaults.memory_mb),
@@ -1259,7 +1320,7 @@ pub async fn create_server(
         .bind(user.id)
         .bind(&container)
         .bind(i64::from(port))
-        .bind(software.as_str())
+        .bind(&software_key)
         .bind(kind.as_str())
         .bind(&image)
         .bind(i64::from(kind == ServerKind::Minecraft))
@@ -1273,7 +1334,7 @@ pub async fn create_server(
                 .map_or("", |service| service.name.as_str()),
         )
         .bind(&collection)
-        .bind(version.unwrap_or(""))
+        .bind(stored_version.as_deref().unwrap_or(""))
         .bind(build.unwrap_or(""))
         .bind(exposure.as_str())
         // Filled in below once the id is known.
@@ -1314,9 +1375,14 @@ pub async fn create_server(
         settings.network_alias = Some(alias);
     }
 
-    let detail = match &template {
-        Some(service) => format!("{name} (from service {})", service.key),
-        None => name.clone(),
+    let detail = match (&template, kind) {
+        (Some(service), _) => format!("{name} (from service {})", service.key),
+        (None, ServerKind::Database) => format!(
+            "{name} ({} {})",
+            software_key,
+            stored_version.as_deref().unwrap_or_default()
+        ),
+        (None, _) => name.clone(),
     };
     crate::activity::record(&state.db, id, user.id, "server_created", Some(&detail)).await;
 
@@ -1400,7 +1466,7 @@ async fn provision(state: AppState, job: Provision) {
                 )
                 .await
         }
-        ServerKind::Docker => {
+        ServerKind::Docker | ServerKind::Database => {
             // The volume is prepared and the credentials are written before
             // the service starts: some images (Redis, Valkey) take ownership
             // of /data on their first start.

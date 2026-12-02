@@ -21,7 +21,7 @@ import { ServerAvatar } from "@/components/server-avatar";
 import { ServerStatusBadge } from "@/components/server-status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { can, canAny } from "@/lib/permissions";
-import { softwareLabel } from "@/lib/software";
+import { runtimeLabel } from "@/lib/software";
 import type {
   Collection,
   PermissionInfo,
@@ -257,11 +257,7 @@ export function AdminDashboard({
                   </div>
                   <div className="hidden shrink-0 text-right text-xs text-muted-foreground sm:block">
                     <div className="font-medium text-foreground">
-                      {server.kind === "blank"
-                        ? "Project"
-                        : server.kind === "docker"
-                          ? (server.image ?? "Docker")
-                          : softwareLabel(server.software)}
+                      {runtimeLabel(server)}
                     </div>
                     <div>@{server.owner.username}</div>
                   </div>

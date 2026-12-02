@@ -535,9 +535,6 @@ pub async fn register(
 
     let password_hash = hash_password(&input.password)?;
     let user_id = create_account(&state.db, &email, &username, &password_hash).await?;
-    // The first sign-up may have just become admin; offer the bundled
-    // database templates from then on.
-    crate::collections::ensure_databases_collection(&state.db).await;
 
     let user = load_user(&state.db, user_id)
         .await
