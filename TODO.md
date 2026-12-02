@@ -34,7 +34,7 @@ The largest gaps between Lodestone and a production-ready, Pterodactyl-style pan
 
 ### Roles and administration
 
-- [ ] **P1 Fill out the admin dashboard.** Users, Servers and Collections tabs exist. Add Settings (registration mode, maintenance mode, `ALLOWED_IMAGE_PREFIXES`, port base), Activity/Audit log (a viewer for the `admin_audit` table), and runtime health (DB, Podman, S3).
+- [~] **P1 Fill out the admin dashboard.** Users, Roles, Servers and Collections tabs exist; the Servers tab shows live CPU and memory per server (`GET /v0/admin/servers/usage`, one `stats --no-stream` call), sorts and filters, and runs bulk start/stop/restart (`POST /v0/admin/servers/power`, permission `servers.power_all`). Add Settings (registration mode, maintenance mode, `ALLOWED_IMAGE_PREFIXES`, port base), Activity/Audit log (a viewer for the `admin_audit` table), and runtime health (DB, Podman, S3).
 - [~] **P1 Admin-created servers on behalf of users.** `POST /v0/servers` is admin-only and the create form has an owner dropdown, but there is no explicit "create for" flow and the activity log does not record actor separately from owner.
 - [ ] **P1 Registration controls.** Invite links exist, but there is no admin setting for open / closed / invite-only registration, no email-domain allowlist, and no per-user server quota enforced before provisioning.
 - [ ] **P1 Invite lifecycle management.** Links cannot be listed or revoked, and there is no resend or usage history — only a 7-day expiry and single-use consumption. (`backend/src/invites.rs`)

@@ -66,6 +66,9 @@ pub enum Permission {
     /// List every server on the panel, not only one's own.
     #[serde(rename = "servers.view_all")]
     ServersViewAll,
+    /// Start, stop and restart any server from the admin area.
+    #[serde(rename = "servers.power_all")]
+    ServersPowerAll,
     /// Create, edit and delete collections of service templates.
     #[serde(rename = "collections.manage")]
     CollectionsManage,
@@ -75,7 +78,7 @@ pub enum Permission {
 }
 
 /// Every permission, in catalogue order.
-pub const ALL: [Permission; 9] = [
+pub const ALL: [Permission; 10] = [
     Permission::UsersView,
     Permission::UsersInvite,
     Permission::UsersAssignRoles,
@@ -83,6 +86,7 @@ pub const ALL: [Permission; 9] = [
     Permission::RolesManage,
     Permission::ServersCreate,
     Permission::ServersViewAll,
+    Permission::ServersPowerAll,
     Permission::CollectionsManage,
     Permission::ServicesManage,
 ];
@@ -97,6 +101,7 @@ impl Permission {
             Self::RolesManage => "roles.manage",
             Self::ServersCreate => "servers.create",
             Self::ServersViewAll => "servers.view_all",
+            Self::ServersPowerAll => "servers.power_all",
             Self::CollectionsManage => "collections.manage",
             Self::ServicesManage => "services.manage",
         }
@@ -112,7 +117,7 @@ impl Permission {
                 "users"
             }
             Self::RolesManage => "roles",
-            Self::ServersCreate | Self::ServersViewAll => "servers",
+            Self::ServersCreate | Self::ServersViewAll | Self::ServersPowerAll => "servers",
             Self::CollectionsManage | Self::ServicesManage => "templates",
         }
     }
@@ -126,6 +131,7 @@ impl Permission {
             Self::RolesManage => "Manage roles",
             Self::ServersCreate => "Create servers",
             Self::ServersViewAll => "See all servers",
+            Self::ServersPowerAll => "Control all servers",
             Self::CollectionsManage => "Manage collections",
             Self::ServicesManage => "Manage service templates",
         }
@@ -140,6 +146,9 @@ impl Permission {
             Self::RolesManage => "Create, edit and delete roles.",
             Self::ServersCreate => "Create new servers from templates or images.",
             Self::ServersViewAll => "List every server on the panel, not only their own.",
+            Self::ServersPowerAll => {
+                "Start, stop and restart any server from the admin area, and see its usage."
+            }
             Self::CollectionsManage => "Group service templates into collections.",
             Self::ServicesManage => "Add, edit and delete TOML service definitions.",
         }
@@ -150,6 +159,7 @@ impl Permission {
     fn implies(self) -> &'static [Permission] {
         match self {
             Self::UsersAssignRoles | Self::UsersDelete => &[Self::UsersView],
+            Self::ServersPowerAll => &[Self::ServersViewAll],
             _ => &[],
         }
     }

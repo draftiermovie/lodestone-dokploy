@@ -91,6 +91,8 @@ async fn main() {
         .route("/v0/admin/users/{id}/role", patch(admin::update_user_role))
         .route("/v0/admin/users/{id}", delete(admin::delete_user))
         .route("/v0/admin/roles", get(roles::list).post(roles::create))
+        .route("/v0/admin/servers/usage", get(servers::usage))
+        .route("/v0/admin/servers/power", post(servers::bulk_power))
         .route(
             "/v0/admin/roles/{id}",
             patch(roles::update).delete(roles::delete),

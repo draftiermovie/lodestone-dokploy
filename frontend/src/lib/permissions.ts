@@ -32,6 +32,7 @@ export const ADMIN_AREA_PERMISSIONS: readonly PanelPermission[] = [
   "users.delete",
   "roles.manage",
   "servers.view_all",
+  "servers.power_all",
   "collections.manage",
   "services.manage",
 ];

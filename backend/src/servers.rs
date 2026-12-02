@@ -1028,6 +1028,156 @@ pub struct PowerInput {
     action: PowerAction,
 }
 
+/// Live state and resource usage of one server, for the admin overview.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerUsage {
+    id: i64,
+    /// Live container state (`running`, `exited`, …) when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    container_state: Option<String>,
+    /// CPU and memory; only for running containers.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    stats: Option<crate::containers::ContainerStats>,
+}
+
+#[derive(Serialize)]
+pub struct UsageResponse {
+    servers: Vec<ServerUsage>,
+}
+
+/// `GET /v0/admin/servers/usage` — live state, CPU and memory of every
+/// server, from one `stats` call to the container runtime.
+pub async fn usage(
+    State(state): State<AppState>,
+    jar: CookieJar,
+) -> Result<Json<UsageResponse>, ApiError> {
+    crate::auth::require_permission(
+        &state.db,
+        &jar,
+        roles::Permission::ServersViewAll,
+        "You are not allowed to see all servers.",
+    )
+    .await?;
+    let rows: Vec<(i64, String)> = sqlx::query_as("SELECT id, container_name FROM servers")
+        .fetch_all(&state.db)
+        .await
+        .map_err(|_| internal("Could not list the servers."))?;
+    let states = state.runtime.states().await;
+    let running: Vec<String> = rows
+        .iter()
+        .filter(|(_, container)| states.get(container).is_some_and(|s| s == "running"))
+        .map(|(_, container)| container.clone())
+        .collect();
+    let mut stats = state.runtime.stats(&running).await;
+    let servers = rows
+        .into_iter()
+        .map(|(id, container)| ServerUsage {
+            id,
+            stats: stats.remove(&container),
+            container_state: states.get(&container).cloned(),
+        })
+        .collect();
+    Ok(Json(UsageResponse { servers }))
+}
+
+/// Most servers one bulk action may touch.
+const MAX_BULK_SERVERS: usize = 100;
+
+#[derive(Debug, Deserialize)]
+pub struct BulkPowerInput {
+    ids: Vec<i64>,
+    action: PowerAction,
+}
+
+#[derive(Serialize)]
+pub struct BulkPowerResult {
+    id: i64,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct BulkPowerResponse {
+    results: Vec<BulkPowerResult>,
+}
+
+/// `POST /v0/admin/servers/power` — start, stop or restart several servers
+/// at once. They run in parallel; each result reports its own outcome, and
+/// every successful action is recorded in that server's activity log.
+pub async fn bulk_power(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Json(input): Json<BulkPowerInput>,
+) -> Result<Json<BulkPowerResponse>, ApiError> {
+    let admin = crate::auth::require_permission(
+        &state.db,
+        &jar,
+        roles::Permission::ServersPowerAll,
+        "You are not allowed to control all servers.",
+    )
+    .await?;
+    let mut ids = input.ids;
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() || ids.len() > MAX_BULK_SERVERS {
+        return Err(bad_request(format!(
+            "Choose between 1 and {MAX_BULK_SERVERS} servers."
+        )));
+    }
+
+    let action = input.action;
+    let tasks: Vec<_> = ids
+        .into_iter()
+        .map(|id| {
+            let state = state.clone();
+            let actor = admin.id;
+            tokio::spawn(async move {
+                let error = match fetch_server(&state, id).await {
+                    Ok(Some(row)) if row.status == "ready" => {
+                        match state.runtime.power(&row.container_name, action).await {
+                            Ok(()) => {
+                                let key = match action {
+                                    PowerAction::Start => "power_start",
+                                    PowerAction::Stop => "power_stop",
+                                    PowerAction::Restart => "power_restart",
+                                };
+                                crate::activity::record(&state.db, id, actor, key, None).await;
+                                None
+                            }
+                            Err(PowerError::Busy) => {
+                                Some("Already starting or stopping.".to_string())
+                            }
+                            Err(PowerError::Failed(error)) => {
+                                eprintln!("Bulk {action:?} on server {id} failed: {error}");
+                                Some("The container runtime reported an error.".to_string())
+                            }
+                        }
+                    }
+                    Ok(Some(_)) => Some("The server is not ready.".to_string()),
+                    Ok(None) => Some("Server not found.".to_string()),
+                    Err(_) => Some("Could not look up the server.".to_string()),
+                };
+                BulkPowerResult {
+                    id,
+                    ok: error.is_none(),
+                    error,
+                }
+            })
+        })
+        .collect();
+
+    let mut results = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        results.push(
+            task.await
+                .map_err(|_| internal("A power action panicked."))?,
+        );
+    }
+    Ok(Json(BulkPowerResponse { results }))
+}
+
 /// Start, stop or restart a server. Waits until the runtime is done (stopping
 /// lets the server save first) and returns the server with its new state.
 pub async fn power(

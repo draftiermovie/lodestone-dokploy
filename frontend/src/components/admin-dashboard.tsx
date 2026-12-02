@@ -16,12 +16,10 @@ import { CollectionsPanel } from "@/components/admin/collections-panel";
 import { CreateUserDialog } from "@/components/admin/create-user-dialog";
 import { RoleEditorDialog } from "@/components/admin/role-editor-dialog";
 import { RolesPanel } from "@/components/admin/roles-panel";
+import { ServersPanel } from "@/components/admin/servers-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
-import { ServerAvatar } from "@/components/server-avatar";
-import { ServerStatusBadge } from "@/components/server-status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { can, canAny } from "@/lib/permissions";
-import { runtimeLabel } from "@/lib/software";
 import type {
   Collection,
   PermissionInfo,
@@ -220,51 +218,10 @@ export function AdminDashboard({
             )}
           </div>
         ) : (
-          <ul className="grid gap-2">
-            {servers.map((server) => (
-              <li key={server.id}>
-                <Link
-                  href={
-                    server.kind === "blank"
-                      ? `/dashboard/servers/${server.id}/settings`
-                      : `/dashboard/servers/${server.id}`
-                  }
-                  className="group flex items-center gap-3 rounded-xl border bg-card px-3 py-3 outline-none transition-colors hover:border-foreground/20 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 sm:px-4"
-                >
-                  <ServerAvatar
-                    name={server.name}
-                    icon={server.icon}
-                    src={
-                      server.avatar_key
-                        ? `/v0/avatars/servers/${server.id}`
-                        : undefined
-                    }
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-medium">
-                        {server.name}
-                      </span>
-                      <ServerStatusBadge
-                        status={server.status}
-                        containerState={server.container_state}
-                        installing={server.installing}
-                      />
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {server.description || "No description"}
-                    </p>
-                  </div>
-                  <div className="hidden shrink-0 text-right text-xs text-muted-foreground sm:block">
-                    <div className="font-medium text-foreground">
-                      {runtimeLabel(server)}
-                    </div>
-                    <div>@{server.owner.username}</div>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <ServersPanel
+            servers={servers}
+            canPower={can(currentUser, "servers.power_all")}
+          />
         )}
       </div>
       <RoleEditorDialog

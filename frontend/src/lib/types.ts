@@ -7,6 +7,7 @@ export const PANEL_PERMISSIONS = [
   "roles.manage",
   "servers.create",
   "servers.view_all",
+  "servers.power_all",
   "collections.manage",
   "services.manage",
 ] as const;
@@ -161,6 +162,10 @@ export type Server = {
   created_at: number;
   /** The service template the server was created from, if any. */
   service?: ServiceOrigin;
+  /** Resource limits; 0 means the runtime default. */
+  memoryMb?: number;
+  cpuCores?: number;
+  pidsLimit?: number;
   /** `private` binds the host port to 127.0.0.1 only. */
   exposure?: Exposure;
   /** Name on the shared `lodestone` network, e.g. `server-12`. */
@@ -214,6 +219,23 @@ export type ServerWithState = Server & {
 
 export type ServersResponse = {
   servers: ServerWithState[];
+};
+
+/** `GET /v0/admin/servers/usage`: live state and usage of one server. */
+export type ServerUsage = {
+  id: number;
+  containerState?: string;
+  /** Only present while the container runs. */
+  cpuPercent?: number;
+  memoryBytes?: number;
+  memoryLimitBytes?: number;
+};
+
+export type ServerUsageResponse = { servers: ServerUsage[] };
+
+/** `POST /v0/admin/servers/power` */
+export type BulkPowerResponse = {
+  results: Array<{ id: number; ok: boolean; error?: string }>;
 };
 
 export type ServerResponse = {

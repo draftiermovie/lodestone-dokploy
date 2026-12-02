@@ -169,6 +169,59 @@ pub struct TemplateSettings {
     pub network_alias: Option<String>,
 }
 
+/// One container's live resource usage.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerStats {
+    /// Percent of one CPU core (can exceed 100 on several cores).
+    pub cpu_percent: f64,
+    pub memory_bytes: u64,
+    /// The container's memory limit, or the host's memory when unlimited.
+    pub memory_limit_bytes: u64,
+}
+
+/// Parse `name<TAB>12.34%<TAB>120.5MiB / 1GiB` from `stats --format`.
+fn parse_stats_line(line: &str) -> Option<(String, ContainerStats)> {
+    let mut fields = line.split('\t');
+    let name = fields.next()?.trim().trim_start_matches('/').to_string();
+    let cpu = fields.next()?.trim().trim_end_matches('%').trim();
+    let (used, limit) = fields.next()?.split_once('/')?;
+    if name.is_empty() {
+        return None;
+    }
+    Some((
+        name,
+        ContainerStats {
+            cpu_percent: cpu.parse().unwrap_or(0.0),
+            memory_bytes: parse_size(used)?,
+            memory_limit_bytes: parse_size(limit)?,
+        },
+    ))
+}
+
+/// Parse sizes such as `120.5MiB`, `1.2GB` or `512kB` into bytes.
+fn parse_size(value: &str) -> Option<u64> {
+    let value = value.trim();
+    let split = value
+        .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
+        .unwrap_or(value.len());
+    let (number, unit) = value.split_at(split);
+    let number: f64 = number.parse().ok()?;
+    let factor: f64 = match unit.trim().to_ascii_lowercase().as_str() {
+        "" | "b" => 1.0,
+        "kib" => 1024.0,
+        "mib" => 1024.0 * 1024.0,
+        "gib" => 1024.0 * 1024.0 * 1024.0,
+        "tib" => 1024.0_f64.powi(4),
+        "kb" => 1e3,
+        "mb" => 1e6,
+        "gb" => 1e9,
+        "tb" => 1e12,
+        _ => return None,
+    };
+    Some((number * factor).round() as u64)
+}
+
 /// Shared network every new server joins, so servers can reach each other by
 /// their network alias (e.g. an app server connecting to `server-12:5432`).
 pub const SHARED_NETWORK: &str = "lodestone";
@@ -740,6 +793,26 @@ impl Runtime {
             .collect()
     }
 
+    /// Live CPU and memory usage of the given running containers, from a
+    /// single `stats --no-stream` call. Containers the runtime does not
+    /// report (stopped, missing) are absent from the map.
+    pub async fn stats(&self, containers: &[String]) -> HashMap<String, ContainerStats> {
+        if containers.is_empty() {
+            return HashMap::new();
+        }
+        let mut args = vec![
+            "stats",
+            "--no-stream",
+            "--format",
+            "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}",
+        ];
+        args.extend(containers.iter().map(String::as_str));
+        let Ok(output) = self.run_checked(&args).await else {
+            return HashMap::new();
+        };
+        output.lines().filter_map(parse_stats_line).collect()
+    }
+
     /// Start, stop or restart a container. Stopping sends SIGTERM so the server
     /// saves the world; it is killed only after [`STOP_TIMEOUT_SECS`]. A stopped
     /// container stays stopped (`unless-stopped`) until it is started again.
@@ -1031,6 +1104,21 @@ pub fn strip_formatting(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn parses_stats_lines() {
+        let (name, stats) =
+            super::parse_stats_line("granite-mc-1\t12.50%\t120.5MiB / 1GiB").unwrap();
+        assert_eq!(name, "granite-mc-1");
+        assert!((stats.cpu_percent - 12.5).abs() < f64::EPSILON);
+        assert_eq!(stats.memory_bytes, 126_353_408);
+        assert_eq!(stats.memory_limit_bytes, 1_073_741_824);
+        // Podman reports decimal units.
+        let (_, podman) = super::parse_stats_line("x\t0.00%\t1.5MB / 2GB").unwrap();
+        assert_eq!(podman.memory_bytes, 1_500_000);
+        assert!(super::parse_stats_line("broken").is_none());
+        assert!(super::parse_stats_line("x\t--\t-- / --").is_none());
+    }
+
     use super::*;
 
     #[test]
