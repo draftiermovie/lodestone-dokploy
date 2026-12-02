@@ -103,6 +103,11 @@ pub(crate) struct ServerAccess {
 }
 
 impl ServerAccess {
+    /// The server's kind as stored (`minecraft`, `docker`, …).
+    pub fn kind(&self) -> &str {
+        &self.row.kind
+    }
+
     pub fn has(&self, permission: Permission) -> bool {
         self.permissions
             .as_ref()

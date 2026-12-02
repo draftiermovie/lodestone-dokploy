@@ -1010,6 +1010,14 @@ impl Runtime {
             .ok()
     }
 
+    /// Log lines written since `unix_seconds`, or `None` when the runtime is
+    /// unavailable.
+    pub async fn logs_since(&self, container: &str, unix_seconds: i64) -> Option<String> {
+        self.run_checked(&["logs", "--since", &unix_seconds.to_string(), container])
+            .await
+            .ok()
+    }
+
     /// Follow the container log, starting with the last `tail` lines. The child is
     /// killed when dropped, so the stream ends with the console connection.
     pub fn follow_logs(&self, container: &str, tail: u32) -> std::io::Result<Child> {

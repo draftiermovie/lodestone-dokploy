@@ -1,24 +1,47 @@
 "use client";
 
 import {
+  Alert02Icon,
+  CheckmarkCircle02Icon,
   Download01Icon,
   FileCodeIcon,
   LoaderCircleIcon,
+  RotateCwIcon,
   SaveIcon,
   TriangleAlertIcon,
   XIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { toast } from "sonner";
+import type { EditorMarker } from "@/components/code-editor";
 import { useFileEditor } from "@/components/file-editor-provider";
 import { FileTree } from "@/components/file-tree";
 import { CodeEditor } from "@/components/lazy-code-editor";
 import { Button } from "@/components/ui/button";
 import { fileName } from "@/lib/editor";
+import { errorMessage } from "@/lib/files";
+import type { SkriptReloadResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** Set when arrow keys move between tabs so the new route can restore focus. */
 let pendingTabFocus = false;
+
+/** Scripts Skript loads live here; only they can be reloaded. */
+function isSkriptScript(path: string) {
+  return /^plugins\/skript\/scripts\/.+\.sk$/i.test(path);
+}
+
+type ReloadState =
+  | { status: "running" }
+  | { status: "done"; result: SkriptReloadResponse }
+  | { status: "failed"; error: string };
 
 export function FileEditorWorkspace({
   serverId,
@@ -34,10 +57,84 @@ export function FileEditorWorkspace({
     switchTab,
     closeTab,
     save,
+    saveAsync,
     retry,
     download,
     updateContent,
+    canCommand,
+    serverKind,
   } = useFileEditor();
+  const [reloads, setReloads] = useState<Record<string, ReloadState>>({});
+  const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(
+    null,
+  );
+  const canReload =
+    serverKind === "minecraft" && canCommand && isSkriptScript(path);
+  const reload = reloads[path];
+
+  const reloadScript = useCallback(async () => {
+    const target = path;
+    if (files[target]?.dirty && !(await saveAsync(target))) {
+      toast.error("Save the script before reloading it.");
+      return;
+    }
+    setReloads((current) => ({ ...current, [target]: { status: "running" } }));
+    try {
+      const response = await fetch(`/v0/servers/${serverId}/skript/reload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: target }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await errorMessage(response, "Could not reload the script."),
+        );
+      }
+      const result = (await response.json()) as SkriptReloadResponse;
+      setReloads((current) => ({
+        ...current,
+        [target]: { status: "done", result },
+      }));
+      const errors = result.problems.filter((p) => p.severity === "error");
+      if (!result.finished) {
+        toast.message(`Sent the reload for ${result.script}`, {
+          description: "Skript did not report a result; see the panel below.",
+        });
+      } else if (errors.length > 0) {
+        toast.error(
+          `${result.script}: ${errors.length} error${errors.length === 1 ? "" : "s"}`,
+        );
+      } else {
+        toast.success(`Reloaded ${result.script}`);
+      }
+    } catch (cause) {
+      const error =
+        cause instanceof Error ? cause.message : "Could not reload the script.";
+      setReloads((current) => ({
+        ...current,
+        [target]: { status: "failed", error },
+      }));
+      toast.error(error);
+    }
+  }, [files, path, saveAsync, serverId]);
+
+  const markersFor = (target: string): EditorMarker[] => {
+    const state = reloads[target];
+    if (state?.status !== "done") return [];
+    return state.result.problems.flatMap((problem) =>
+      problem.line
+        ? [
+            {
+              line: problem.line,
+              message: problem.code
+                ? `${problem.message}\n\n${problem.code}`
+                : problem.message,
+              severity: problem.severity,
+            },
+          ]
+        : [],
+    );
+  };
   const tablistRef = useRef<HTMLDivElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const file = files[path];
@@ -168,6 +265,31 @@ export function FileEditorWorkspace({
           );
         })}
         <div className="ml-auto flex shrink-0 items-center gap-1 border-l pl-2">
+          {canReload && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1.5 px-2 text-xs"
+              onClick={() => void reloadScript()}
+              disabled={
+                reload?.status === "running" || file?.status !== "ready"
+              }
+              title="Save and run skript reload for this script"
+            >
+              <HugeiconsIcon
+                icon={
+                  reload?.status === "running" ? LoaderCircleIcon : RotateCwIcon
+                }
+                className={cn(
+                  "size-3.5",
+                  reload?.status === "running" &&
+                    "animate-spin motion-reduce:animate-none",
+                )}
+              />
+              Reload script
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -236,6 +358,8 @@ export function FileEditorWorkspace({
                 onSave={() => save(open.path)}
                 readOnly={!canWrite}
                 hidden={open.path !== path}
+                markers={markersFor(open.path)}
+                reveal={open.path === path ? reveal : null}
               />
             ))}
           {file?.status === "error" && (
@@ -272,6 +396,123 @@ export function FileEditorWorkspace({
           )}
         </div>
       </div>
+      {canReload && reload && reload.status !== "running" && (
+        <ReloadPanel
+          state={reload}
+          onReveal={(line) =>
+            setReveal((current) => ({
+              line,
+              nonce: (current?.nonce ?? 0) + 1,
+            }))
+          }
+          onClose={() =>
+            setReloads((current) => {
+              const next = { ...current };
+              delete next[path];
+              return next;
+            })
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+/** Result of the last `skript reload` for the open script. */
+function ReloadPanel({
+  state,
+  onReveal,
+  onClose,
+}: {
+  state: Exclude<ReloadState, { status: "running" }>;
+  onReveal: (line: number) => void;
+  onClose: () => void;
+}) {
+  const problems = state.status === "done" ? state.result.problems : [];
+  const errors = problems.filter((p) => p.severity === "error").length;
+  const warnings = problems.length - errors;
+  const summary =
+    state.status === "failed"
+      ? state.error
+      : !state.result.finished
+        ? `Reload sent for ${state.result.script}, but Skript did not report a result. If "script loader thread size" in Skript's config.sk is above 0, scripts load in the background and errors only show in game; set it to 0 to see them here.`
+        : problems.length === 0
+          ? `Reloaded ${state.result.script} without errors.`
+          : `${[
+              errors > 0 && `${errors} error${errors === 1 ? "" : "s"}`,
+              warnings > 0 && `${warnings} warning${warnings === 1 ? "" : "s"}`,
+            ]
+              .filter(Boolean)
+              .join(", ")} in ${state.result.script}`;
+  const tone =
+    state.status === "failed" || errors > 0
+      ? "error"
+      : warnings > 0 || (state.status === "done" && !state.result.finished)
+        ? "warning"
+        : "ok";
+
+  return (
+    <section
+      aria-label="Skript reload result"
+      className="max-h-48 shrink-0 overflow-y-auto border-t bg-muted/20 text-sm"
+    >
+      <header className="sticky top-0 flex items-center gap-2 border-b bg-background/95 px-3 py-1.5">
+        <HugeiconsIcon
+          icon={tone === "ok" ? CheckmarkCircle02Icon : Alert02Icon}
+          className={cn(
+            "size-4 shrink-0",
+            tone === "ok" && "text-emerald-600 dark:text-emerald-400",
+            tone === "warning" && "text-amber-600 dark:text-amber-400",
+            tone === "error" && "text-destructive",
+          )}
+        />
+        <p className="min-w-0 flex-1 font-medium">{summary}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6"
+          aria-label="Close reload result"
+          onClick={onClose}
+        >
+          <HugeiconsIcon icon={XIcon} className="size-3" />
+        </Button>
+      </header>
+      {problems.length > 0 && (
+        <ul className="divide-y">
+          {problems.map((problem) => (
+            <li
+              key={`${problem.line}:${problem.severity}:${problem.message}:${problem.code ?? ""}`}
+            >
+              <button
+                type="button"
+                disabled={!problem.line}
+                onClick={() => problem.line && onReveal(problem.line)}
+                className="flex w-full items-start gap-3 px-3 py-1.5 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent/50 disabled:cursor-default"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 w-16 shrink-0 font-mono text-xs tabular-nums",
+                    problem.severity === "error"
+                      ? "text-destructive"
+                      : "text-amber-600 dark:text-amber-400",
+                  )}
+                >
+                  {problem.line ? `Line ${problem.line}` : "—"}
+                </span>
+                <span className="min-w-0">
+                  <span className="block">{problem.message}</span>
+                  {problem.code && (
+                    <code className="block truncate font-mono text-xs text-muted-foreground">
+                      {problem.code}
+                    </code>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -21,6 +21,13 @@ import {
 } from "@/lib/skript-language";
 import { cn } from "@/lib/utils";
 
+/** A problem shown as a squiggle on a line (1-based). */
+export type EditorMarker = {
+  line: number;
+  message: string;
+  severity: "error" | "warning";
+};
+
 export type CodeEditorProps = {
   path: string;
   value: string;
@@ -28,7 +35,13 @@ export type CodeEditorProps = {
   onSave: () => void;
   readOnly?: boolean;
   hidden?: boolean;
+  /** Problems to underline, e.g. from a Skript reload. */
+  markers?: EditorMarker[];
+  /** Scroll to and select this line; change `nonce` to repeat it. */
+  reveal?: { line: number; nonce: number } | null;
 };
+
+const MARKER_OWNER = "lodestone";
 
 type EditorInstance = MonacoNS.editor.IStandaloneCodeEditor;
 
@@ -163,6 +176,8 @@ export function CodeEditor(props: CodeEditorProps) {
     onSave,
     readOnly = false,
     hidden = false,
+    markers,
+    reveal,
   } = props;
 
   const editorRef = useRef<EditorInstance | null>(null);
@@ -215,6 +230,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const handleMount = useCallback(
     (editor: EditorInstance) => {
       editorRef.current = editor;
+      setMounted(true);
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () =>
         save(),
       );
@@ -239,6 +255,46 @@ export function CodeEditor(props: CodeEditorProps) {
     });
     return () => cancelAnimationFrame(frame);
   }, [hidden]);
+
+  // Underline the given problems; an empty list clears them.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const model = mounted ? editorRef.current?.getModel() : null;
+    if (!model) return;
+    monaco.editor.setModelMarkers(
+      model,
+      MARKER_OWNER,
+      (markers ?? []).map((marker) => {
+        const line = Math.min(Math.max(marker.line, 1), model.getLineCount());
+        return {
+          startLineNumber: line,
+          endLineNumber: line,
+          startColumn: model.getLineFirstNonWhitespaceColumn(line) || 1,
+          endColumn: model.getLineMaxColumn(line),
+          message: marker.message,
+          severity:
+            marker.severity === "error"
+              ? monaco.MarkerSeverity.Error
+              : monaco.MarkerSeverity.Warning,
+        };
+      }),
+    );
+  }, [markers, mounted]);
+
+  useEffect(() => {
+    const editor = mounted ? editorRef.current : null;
+    const model = editor?.getModel();
+    if (!editor || !model || !reveal) return;
+    const line = Math.min(Math.max(reveal.line, 1), model.getLineCount());
+    editor.revealLineInCenter(line);
+    editor.setSelection({
+      startLineNumber: line,
+      startColumn: model.getLineFirstNonWhitespaceColumn(line) || 1,
+      endLineNumber: line,
+      endColumn: model.getLineMaxColumn(line),
+    });
+    editor.focus();
+  }, [reveal, mounted]);
 
   // Sync external value changes without resetting the model wholesale, which
   // would clobber the caret and undo stack. Typing itself already updates the

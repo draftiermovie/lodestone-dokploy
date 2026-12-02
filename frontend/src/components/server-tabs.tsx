@@ -2,6 +2,7 @@
 
 import {
   Activity01Icon,
+  ChartLineData01Icon,
   CompassIcon,
   Database01Icon,
   Folder01Icon,
@@ -48,6 +49,9 @@ export function ServerTabs({
   useEffect(() => setMounted(true), []);
   const base = `/dashboard/servers/${serverId}`;
   const trailing: Tab[] = [
+    ...(kind === "blank"
+      ? []
+      : [{ href: `${base}/usage`, label: "Usage", icon: ChartLineData01Icon }]),
     { href: `${base}/activity`, label: "Activity", icon: Activity01Icon },
     { href: `${base}/subusers`, label: "Subusers", icon: UsersIcon },
     ...(kind === "minecraft"

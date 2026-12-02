@@ -17,7 +17,9 @@ mod roles;
 mod s3;
 mod servers;
 mod services;
+mod skript;
 mod subusers;
+mod usage;
 mod worlds;
 
 use axum::{
@@ -63,6 +65,7 @@ async fn main() {
             std::time::Duration::from_secs(10 * 60),
         )),
     };
+    usage::spawn_sampler(state.clone());
     servers::recover_interrupted(&state)
         .await
         .expect("failed to recover interrupted servers");
@@ -148,6 +151,8 @@ async fn main() {
         .route("/v0/servers/{id}/console", get(servers::console))
         .route("/v0/servers/{id}/activity", get(activity::list))
         .route("/v0/servers/{id}/connection", get(servers::connection))
+        .route("/v0/servers/{id}/skript/reload", post(skript::reload))
+        .route("/v0/servers/{id}/usage", get(usage::history))
         .route("/v0/servers/{id}/exposure", put(servers::update_exposure))
         .route("/v0/servers/{id}/players", get(players::list))
         .route("/v0/servers/{id}/players/live", get(players::live))

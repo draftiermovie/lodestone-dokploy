@@ -24,7 +24,7 @@ import {
 import { editorBase, fileHref, fileName } from "@/lib/editor";
 import { clearFileCache } from "@/lib/file-cache";
 import { errorMessage, filesUrl } from "@/lib/files";
-import type { FileContentResponse, Permission } from "@/lib/types";
+import type { FileContentResponse, Permission, ServerKind } from "@/lib/types";
 
 type FileStatus = "loading" | "ready" | "saving" | "error";
 
@@ -45,11 +45,17 @@ type FileEditorValue = {
   activePath: string | null;
   files: Record<string, OpenFile>;
   canWrite: boolean;
+  /** May send console commands (needed to reload Skript scripts). */
+  canCommand: boolean;
+  serverId: number;
+  serverKind: ServerKind;
   openFile: (path: string) => void;
   switchTab: (path: string) => void;
   closeTab: (path: string) => void;
   setActivePath: (path: string | null) => void;
   save: (path: string) => void;
+  /** Save and report whether the file is saved afterwards. */
+  saveAsync: (path: string) => Promise<boolean>;
   retry: (path: string) => void;
   updateContent: (path: string, content: string) => void;
   download: (path: string) => void;
@@ -67,15 +73,18 @@ export function useFileEditor() {
 
 export function FileEditorProvider({
   serverId,
+  serverKind = "minecraft",
   permissions,
   children,
 }: {
   serverId: number;
+  serverKind?: ServerKind;
   permissions?: Permission[];
   children: ReactNode;
 }) {
   const router = useRouter();
   const canWrite = !permissions || permissions.includes("file_write");
+  const canCommand = !permissions || permissions.includes("console_command");
 
   const [tabs, setTabs] = useState<string[]>([]);
   const [activePath, setActivePathState] = useState<string | null>(null);
@@ -522,11 +531,18 @@ export function FileEditorProvider({
     activePath,
     files,
     canWrite,
+    canCommand,
+    serverId,
+    serverKind,
     openFile,
     switchTab,
     closeTab,
     setActivePath,
     save: (path) => void save(path),
+    saveAsync: async (path) => {
+      if (filesRef.current[path]?.dirty) await save(path);
+      return !filesRef.current[path]?.dirty;
+    },
     retry,
     updateContent,
     download,

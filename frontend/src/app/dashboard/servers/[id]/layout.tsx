@@ -80,6 +80,7 @@ async function ServerShell({
         <div className="min-h-0 flex-1 overflow-hidden">
           <FileEditorProvider
             serverId={data.server.id}
+            serverKind={data.server.kind}
             permissions={data.permissions}
           >
             {children}

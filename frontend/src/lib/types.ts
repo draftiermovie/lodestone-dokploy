@@ -221,6 +221,23 @@ export type ServersResponse = {
   servers: ServerWithState[];
 };
 
+/** One problem from `POST /v0/servers/{id}/skript/reload`. */
+export type ScriptProblem = {
+  line?: number;
+  message: string;
+  code?: string;
+  severity: "error" | "warning";
+};
+
+export type SkriptReloadResponse = {
+  script: string;
+  ok: boolean;
+  /** Skript reported a result for the reload. */
+  finished: boolean;
+  problems: ScriptProblem[];
+  output: string;
+};
+
 /** `GET /v0/admin/servers/usage`: live state and usage of one server. */
 export type ServerUsage = {
   id: number;
