@@ -14,6 +14,11 @@ import {
   useState,
 } from "react";
 import { monaco } from "@/lib/monaco";
+import {
+  defineEditorThemes,
+  EDITOR_THEMES,
+  SKRIPT_LANGUAGE,
+} from "@/lib/skript-language";
 import { cn } from "@/lib/utils";
 
 export type CodeEditorProps = {
@@ -104,27 +109,6 @@ const TOML_LANGUAGE: MonacoNS.languages.IMonarchLanguage = {
   },
 };
 
-const SKRIPT_LANGUAGE: MonacoNS.languages.IMonarchLanguage = {
-  ignoreCase: true,
-  tokenizer: {
-    root: [
-      [/^\s*#.*$/, "comment"],
-      [/"/, "string", "@stringDouble"],
-      [/%[\w.]+%/, "variable"],
-      [
-        /\b(?:on|if|else|while|loop|function|return|set|add|remove|delete|wait|stop|continue|true|false|is|equals)\b/,
-        "keyword",
-      ],
-      [/\b\d+(?:\.\d+)?\b/, "number"],
-    ],
-    stringDouble: [
-      [/[^\\"]+/, "string"],
-      [/\\./, "string.escape"],
-      [/"/, "string", "@pop"],
-    ],
-  },
-};
-
 let languagesRegistered = false;
 function registerCustomLanguages() {
   if (languagesRegistered || typeof window === "undefined") return;
@@ -141,6 +125,32 @@ function registerCustomLanguages() {
 
   monaco.languages.register({ id: "skript", aliases: ["skript", "sk"] });
   monaco.languages.setMonarchTokensProvider("skript", SKRIPT_LANGUAGE);
+  monaco.languages.setLanguageConfiguration("skript", {
+    comments: { lineComment: "#" },
+    // Skript colours its own braces and brackets (variables, borders), so
+    // Monaco's rainbow bracket colours are turned off for it.
+    colorizedBracketPairs: [],
+    brackets: [
+      ["{", "}"],
+      ["(", ")"],
+      ["[", "]"],
+    ],
+    autoClosingPairs: [
+      { open: "{", close: "}" },
+      { open: "(", close: ")" },
+      { open: "[", close: "]" },
+      { open: '"', close: '"', notIn: ["string"] },
+    ],
+    // A line ending in ":" opens a block; indent the next line.
+    onEnterRules: [
+      {
+        beforeText: /:\s*(?:#.*)?$/,
+        action: { indentAction: monaco.languages.IndentAction.Indent },
+      },
+    ],
+  });
+
+  defineEditorThemes(monaco);
 }
 
 registerCustomLanguages();
@@ -171,12 +181,16 @@ export function CodeEditor(props: CodeEditorProps) {
     onSaveRef.current = onSave;
   }, [onSave]);
 
-  const [theme, setTheme] = useState<"vs" | "vs-dark">("vs");
+  const [theme, setTheme] = useState<string>(EDITOR_THEMES.light);
 
   useEffect(() => {
     const root = document.documentElement;
     const sync = () =>
-      setTheme(root.classList.contains("dark") ? "vs-dark" : "vs");
+      setTheme(
+        root.classList.contains("dark")
+          ? EDITOR_THEMES.dark
+          : EDITOR_THEMES.light,
+      );
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
