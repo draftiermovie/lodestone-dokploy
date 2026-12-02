@@ -17,10 +17,10 @@ COPY backend/Cargo.toml backend/Cargo.lock ./
 # Cache dependencies separately from the application source.
 RUN mkdir src && echo 'fn main() {}' > src/main.rs \
  && cargo build --release --locked \
- && rm -rf src target/release/deps/granite_backend* target/release/granite-backend*
+ && rm -rf src target/release/deps/lodestone_backend* target/release/lodestone-backend*
 COPY backend/ ./
 RUN cargo build --release --locked \
- && cp target/release/granite-backend /lodestone-api
+ && cp target/release/lodestone-backend /lodestone-api
 
 # ---------------------------------------------------------------- web build
 FROM node:${NODE_VERSION}-bookworm-slim AS web
