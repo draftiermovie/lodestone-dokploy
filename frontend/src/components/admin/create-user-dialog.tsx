@@ -246,7 +246,7 @@ export function CreateUserDialog({
             </DialogHeader>
 
             <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3 text-sm">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--granite-clay)] font-mono text-base font-bold text-[#2a1a12]">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--lodestone-clay)] font-mono text-base font-bold text-[#2a1a12]">
                 {(result.user.display_name || result.user.username)
                   .charAt(0)
                   .toUpperCase()}

@@ -28,7 +28,7 @@ export function LoadingScreen({
       <div className="flex flex-col items-center gap-3">
         <HugeiconsIcon
           icon={LoaderCircleIcon}
-          className="size-7 animate-spin text-[var(--granite-clay)] motion-reduce:animate-none"
+          className="size-7 animate-spin text-[var(--lodestone-clay)] motion-reduce:animate-none"
         />
         <p className="text-sm text-muted-foreground">{label}</p>
       </div>

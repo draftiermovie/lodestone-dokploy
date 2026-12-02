@@ -136,8 +136,8 @@ export function ServerTabs({
                 : "h-10 rounded-t-md px-2.5",
               active
                 ? sidebar
-                  ? "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--granite-clay)]"
-                  : "text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--granite-clay)]"
+                  ? "bg-accent text-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--lodestone-clay)]"
+                  : "text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--lodestone-clay)]"
                 : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
             )}
           >

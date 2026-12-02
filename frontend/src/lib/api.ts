@@ -1,8 +1,8 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { cookies } from "next/headers";
+import { SESSION_COOKIE, sessionToken } from "@/lib/session";
 
 const API_ORIGIN = process.env.API_URL ?? "http://localhost:3001";
-const SESSION_COOKIE = "granite_session";
 
 /**
  * GET an API resource on the server with the visitor's session cookie.
@@ -18,7 +18,7 @@ export async function apiGet<T>(path: string): Promise<T | null> {
   cacheLife("seconds");
   cacheTag(`api:${path}`);
 
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const token = sessionToken(await cookies());
   if (!token) return null;
 
   const response = await fetch(`${API_ORIGIN}${path}`, {

@@ -67,7 +67,7 @@ The largest gaps between Lodestone and a production-ready, Pterodactyl-style pan
 
 - [ ] **P0 Backups with retention and restore.** Manual and scheduled snapshots of the `<container>-data` volume into the existing S3 storage, retention policy, checksums, preview/restore confirmation, and download links.
 - [ ] **P0 Soft-delete / archive before destroy.** `DELETE /v0/servers/{id}` is permanent; add an `archived` flag and a trash/restore flow so a mistaken delete cannot lose a world.
-- [ ] **P0 Migration safety and rollback.** Back up `granite.db` (or `pg_dump` on PostgreSQL) automatically before migrations run, document a restore drill, and keep migrations backward-compatible during rolling upgrades. (16 migrations applied so far.)
+- [ ] **P0 Migration safety and rollback.** Back up `lodestone.db` (or `pg_dump` on PostgreSQL) automatically before migrations run, document a restore drill, and keep migrations backward-compatible during rolling upgrades. (16 migrations applied so far.)
 - [~] **P1 Database-level invariants.** "First sign-up becomes admin" is enforced by the `panel_settings.setup.first_admin` primary key (migration 0021), so simultaneous first sign-ups cannot both become admin. Still enforce one-admin-minimum and unique allocation ports with triggers/constraints, not only handler checks.
 - [ ] **P0 Health, readiness, and liveness.** `/v0/health` returns only `{"status":"ok"}`; add DB, Podman, and S3 dependency checks plus separate readiness/liveness endpoints for probes.
 

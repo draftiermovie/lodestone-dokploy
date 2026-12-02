@@ -584,7 +584,7 @@ export function FileManager({ serverId }: { serverId: number }) {
               className={cn(
                 "grid cursor-pointer place-items-center rounded-xl border border-dashed px-6 py-12 text-center outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
                 modalDragging
-                  ? "border-[var(--granite-clay)] bg-[var(--granite-clay)]/5"
+                  ? "border-[var(--lodestone-clay)] bg-[var(--lodestone-clay)]/5"
                   : "border-border hover:border-foreground/25 hover:bg-muted/30",
               )}
             >

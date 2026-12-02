@@ -74,7 +74,7 @@
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
   /* Warm clay sampled from the dirt-block mark; used sparingly for identity. */
-  --granite-clay: #b8794f;
+  --lodestone-clay: #b8794f;
   --tok-key: #1d4ed8;
   --tok-string: #15803d;
   --tok-number: #b45309;
@@ -155,7 +155,7 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  --granite-clay: #d99b6e;
+  --lodestone-clay: #d99b6e;
   --tok-key: #93c5fd;
   --tok-string: #86efac;
   --tok-number: #fcd34d;

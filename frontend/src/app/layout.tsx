@@ -3,7 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { LEGACY_THEME_STORAGE_KEY, THEME_STORAGE_KEY } from "@/lib/theme";
 import "./globals.css";
 
 const inter = Inter({
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 // Runs while the browser parses <head>, before anything is painted, so a saved
 // (or system) dark preference never flashes light first. Kept inline because
 // the theme cannot be known during server rendering.
-const themeScript = `(function(){try{var s=localStorage.getItem("${THEME_STORAGE_KEY}");var d=s==="dark"||(!s&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";var m=document.getElementById("theme-color");if(m)m.setAttribute("content",d?"#18181b":"#ffffff")}catch(e){}})()`;
+const themeScript = `(function(){try{var s=localStorage.getItem("${THEME_STORAGE_KEY}")||localStorage.getItem("${LEGACY_THEME_STORAGE_KEY}");var d=s==="dark"||(!s&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";var m=document.getElementById("theme-color");if(m)m.setAttribute("content",d?"#18181b":"#ffffff")}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

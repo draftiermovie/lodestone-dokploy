@@ -222,7 +222,7 @@ function CollectionForm({
             {availableServices.map((service) => (
               <Label
                 key={service.key}
-                className="items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors has-data-checked:border-[var(--granite-clay)]/40 has-data-checked:bg-[var(--granite-clay)]/5"
+                className="items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors has-data-checked:border-[var(--lodestone-clay)]/40 has-data-checked:bg-[var(--lodestone-clay)]/5"
               >
                 <Checkbox
                   checked={selected.has(service.key)}

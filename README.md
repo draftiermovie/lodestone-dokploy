@@ -71,11 +71,11 @@ source "$HOME/.moon/bin/env"
 moon run root:all
 ```
 
-Frontend: `http://localhost:3000` — API: `http://localhost:3001` — Garage S3 API: `http://localhost:3900`. `root:all` starts Garage first, then the API and web app. On first start the API creates `backend/data/granite.db` and applies the migrations in `backend/migrations/sqlite/` automatically. To use PostgreSQL instead, set `DATABASE_URL=postgres://…` (see [Database](#database)). Register an account, then create a server from the dashboard.
+Frontend: `http://localhost:3000` — API: `http://localhost:3001` — Garage S3 API: `http://localhost:3900`. `root:all` starts Garage first, then the API and web app. On first start the API creates `backend/data/lodestone.db` and applies the migrations in `backend/migrations/sqlite/` automatically. To use PostgreSQL instead, set `DATABASE_URL=postgres://…` (see [Database](#database)). Register an account, then create a server from the dashboard.
 
 Garage is a local S3-compatible store used for uploaded profile pictures (users and services). Its development configuration lives in `deploy/garage/`; a `.gitignore`d `generated.env` with random credentials and a rendered config are created on first start, along with the `lodestone` bucket. Service data and worlds are never stored in S3 — they stay in per-service container volumes.
 
-> The database filename and session cookie still use the old `granite` names. They are internal identifiers kept for compatibility with existing installs; the product itself is Lodestone Panel.
+> Earlier versions used `granite` names internally (`data/granite.db`, the `granite_session` cookie, `granite-mc-…` containers). They are renamed to Lodestone: an existing `data/granite.db` is moved to `data/lodestone.db` on start when `DATABASE_URL` is unset, signed-in browsers move to the new cookie automatically, and existing containers keep their names.
 
 ## Pages
 
@@ -106,7 +106,7 @@ Each service is an [`itzg/minecraft-server`](https://github.com/itzg/docker-mine
 | ------------------- | ---------------------------------------- | -------- | ------------------------------------------------------------- |
 | `API_URL`           | `http://localhost:3001`                  | frontend | API origin for the rewrite and server-side data fetching      |
 | `PORT`              | `3001`                                   | backend  | API listen port                                               |
-| `DATABASE_URL`      | `sqlite://data/granite.db`               | backend  | Database: `sqlite://<file>` or `postgres://user:pass@host/db` |
+| `DATABASE_URL`      | `sqlite://data/lodestone.db`             | backend  | Database: `sqlite://<file>` or `postgres://user:pass@host/db` |
 | `DATABASE_MAX_CONNECTIONS` | `5`                               | backend  | Database connection pool size                                 |
 | `CONTAINER_RUNTIME` | `podman`                                 | backend  | Container CLI (`docker` also works)                            |
 | `MC_IMAGE`          | `docker.io/itzg/minecraft-server:latest` | backend  | Service image                                                 |
@@ -131,7 +131,7 @@ export DATABASE_URL=postgres://lodestone:change-me@127.0.0.1:5432/lodestone
 moon run root:all
 ```
 
-The scheme of `DATABASE_URL` is the switch; leaving it unset keeps using `backend/data/granite.db`. Data is not copied between the two. See [`backend/README.md`](./backend/README.md#database) for the migration layout and the rules for portable SQL.
+The scheme of `DATABASE_URL` is the switch; leaving it unset keeps using `backend/data/lodestone.db`. Data is not copied between the two. See [`backend/README.md`](./backend/README.md#database) for the migration layout and the rules for portable SQL.
 
 ## Common tasks
 

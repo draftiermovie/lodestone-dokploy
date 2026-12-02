@@ -120,7 +120,7 @@ export function AdminDashboard({
           <div className="flex items-center gap-2">
             <HugeiconsIcon
               icon={Shield01Icon}
-              className="size-6 text-[var(--granite-clay)]"
+              className="size-6 text-[var(--lodestone-clay)]"
             />
             <h1 className="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
               Admin
@@ -172,7 +172,7 @@ export function AdminDashboard({
             {tab === value && (
               <span
                 aria-hidden
-                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[var(--granite-clay)]"
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[var(--lodestone-clay)]"
               />
             )}
           </button>

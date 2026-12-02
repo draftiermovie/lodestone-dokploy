@@ -53,7 +53,7 @@ export function InviteAccept({
   return (
     <div className="mx-auto w-full max-w-md px-4 py-16 sm:py-24">
       <div className="rounded-xl border bg-card p-6 text-card-foreground shadow-xs">
-        <span className="grid size-12 place-items-center rounded-xl bg-muted text-[var(--granite-clay)]">
+        <span className="grid size-12 place-items-center rounded-xl bg-muted text-[var(--lodestone-clay)]">
           <HugeiconsIcon icon={Shield01Icon} className="size-6" />
         </span>
         <h1 className="mt-4 text-2xl font-semibold tracking-[-0.03em]">

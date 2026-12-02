@@ -210,7 +210,7 @@ export function FileEditorWorkspace({
             >
               {/* Active tab top accent */}
               {active && (
-                <span className="absolute inset-x-2 top-0 h-0.5 rounded-full bg-[var(--granite-clay)]" />
+                <span className="absolute inset-x-2 top-0 h-0.5 rounded-full bg-[var(--lodestone-clay)]" />
               )}
               <Button
                 type="button"
@@ -229,7 +229,7 @@ export function FileEditorWorkspace({
                   className={cn(
                     "size-3.5 shrink-0",
                     active
-                      ? "text-[var(--granite-clay)]"
+                      ? "text-[var(--lodestone-clay)]"
                       : "text-muted-foreground",
                   )}
                 />

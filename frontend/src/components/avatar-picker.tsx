@@ -197,7 +197,7 @@ export function AvatarPicker({
       className="size-10 rounded-lg object-cover"
     />
   ) : (
-    <span className="grid size-10 place-items-center rounded-lg bg-[var(--granite-clay)] font-mono text-base font-bold text-[#2a1a12]">
+    <span className="grid size-10 place-items-center rounded-lg bg-[var(--lodestone-clay)] font-mono text-base font-bold text-[#2a1a12]">
       {initial}
     </span>
   );

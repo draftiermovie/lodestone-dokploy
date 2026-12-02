@@ -112,7 +112,7 @@ function PlayerRow({
         onClick={() => onSelect(player)}
         className="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60"
       >
-        <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--granite-clay)] font-mono text-sm font-bold text-[#2a1a12]">
+        <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--lodestone-clay)] font-mono text-sm font-bold text-[#2a1a12]">
           {initial}
           <HugeiconsIcon
             icon={CircleIcon}

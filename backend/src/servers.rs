@@ -1457,7 +1457,8 @@ pub async fn create_server(
             Some(port) => port,
             None => next_free_port(&state).await?,
         };
-        let container = format!("granite-mc-{:016x}", rand::random::<u64>());
+        // Servers created before the rename keep their `granite-mc-…` names.
+        let container = format!("lodestone-{:016x}", rand::random::<u64>());
 
         match sqlx::query_scalar::<_, i64>(
             "INSERT INTO servers

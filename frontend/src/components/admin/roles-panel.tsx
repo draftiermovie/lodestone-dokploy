@@ -66,7 +66,7 @@ export function RolesPanel({
               className="flex flex-col gap-3 rounded-xl border bg-card p-4"
             >
               <div className="flex items-start gap-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--granite-clay)]/10 text-[var(--granite-clay)]">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--lodestone-clay)]/10 text-[var(--lodestone-clay)]">
                   <HugeiconsIcon
                     icon={
                       role.id === ADMIN_ROLE_ID

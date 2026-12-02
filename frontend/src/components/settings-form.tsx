@@ -46,7 +46,7 @@ function Unsaved({ visible }: { visible: boolean }) {
         visible ? "opacity-100" : "opacity-0",
       )}
     >
-      <span className="size-1.5 rounded-full bg-[var(--granite-clay)]" />
+      <span className="size-1.5 rounded-full bg-[var(--lodestone-clay)]" />
       Unsaved changes
     </span>
   );
@@ -150,7 +150,7 @@ export function SettingsForm({ user }: { user: User }) {
         <div className="relative overflow-hidden rounded-xl border bg-card p-4 shadow-xs">
           <span
             aria-hidden
-            className="absolute inset-y-4 left-0 w-0.5 rounded-r-full bg-[var(--granite-clay)]"
+            className="absolute inset-y-4 left-0 w-0.5 rounded-r-full bg-[var(--lodestone-clay)]"
           />
           <AvatarPicker
             endpoint="me"

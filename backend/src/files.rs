@@ -376,7 +376,7 @@ pub async fn write(
         prefix_end -= 1;
     }
     let temporary = format!(
-        "{}/.{}.granite-{:016x}.part",
+        "{}/.{}.lodestone-{:016x}.part",
         path.parent_absolute(),
         &path.name()[..prefix_end],
         rand::random::<u64>()

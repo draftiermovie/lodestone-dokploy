@@ -152,7 +152,7 @@ export function FileTree({ serverId }: { serverId: number }) {
       <>
         {/* Active file indicator bar */}
         {active && (
-          <span className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-[var(--granite-clay)]" />
+          <span className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-[var(--lodestone-clay)]" />
         )}
         <span
           style={{ paddingLeft: `${depth * 14 + 8}px` }}

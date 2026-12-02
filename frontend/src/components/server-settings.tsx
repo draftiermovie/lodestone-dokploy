@@ -335,7 +335,7 @@ export function ServerSettings({
                   className={cn(
                     "h-auto min-h-16 cursor-pointer justify-start gap-3 rounded-lg px-3 py-2 text-left",
                     icon === choice &&
-                      "border-[var(--granite-clay)] bg-accent/50 ring-1 ring-[var(--granite-clay)]",
+                      "border-[var(--lodestone-clay)] bg-accent/50 ring-1 ring-[var(--lodestone-clay)]",
                   )}
                 >
                   <ServerAvatar name={name} icon={choice} />

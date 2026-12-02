@@ -29,7 +29,7 @@ tasks:
       - 'migrations/**/*'
       - 'src/**/*'
     outputs:
-      - 'target/debug/granite-backend'
+      - 'target/debug/lodestone-backend'
 
   check:
     description: 'Type-check the API'

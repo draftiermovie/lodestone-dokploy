@@ -13,13 +13,19 @@
 
 use sqlx::any::{AnyPoolOptions, install_default_drivers};
 use sqlx::migrate::Migrator;
-use std::{fmt, fs};
+use std::{
+    fmt, fs,
+    path::{Path as FsPath, PathBuf},
+};
 
 /// Connection pool shared by every handler.
 pub type Db = sqlx::AnyPool;
 
 /// The default keeps the database file used since the first release.
-const DEFAULT_DATABASE_URL: &str = "sqlite://data/granite.db";
+const DEFAULT_DATABASE_URL: &str = "sqlite://data/lodestone.db";
+/// SQLite file used before the rename to Lodestone (see `adopt_legacy_file`).
+const LEGACY_DATABASE_FILE: &str = "data/granite.db";
+const DATABASE_FILE: &str = "data/lodestone.db";
 const DEFAULT_MAX_CONNECTIONS: u32 = 5;
 
 static SQLITE_MIGRATIONS: Migrator = sqlx::migrate!("./migrations/sqlite");
@@ -92,14 +98,42 @@ fn max_connections() -> Result<u32, String> {
     }
 }
 
+/// Installs from before the rename keep their default SQLite file at
+/// `data/granite.db`. Move it (and its WAL/SHM side files) to the new default
+/// name, unless a `data/lodestone.db` already exists.
+fn adopt_legacy_file(legacy: &FsPath, current: &FsPath) -> std::io::Result<()> {
+    if !legacy.exists() || current.exists() {
+        return Ok(());
+    }
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let from = PathBuf::from(format!("{}{suffix}", legacy.display()));
+        if from.exists() {
+            fs::rename(&from, format!("{}{suffix}", current.display()))?;
+        }
+    }
+    fs::rename(legacy, current)?;
+    println!(
+        "Renamed {} to {} (Lodestone rename)",
+        legacy.display(),
+        current.display()
+    );
+    Ok(())
+}
+
 /// Connect to the configured database and apply its bundled migrations.
 pub async fn connect() -> Result<Db, Box<dyn std::error::Error + Send + Sync>> {
     install_default_drivers();
 
-    let url = std::env::var("DATABASE_URL")
+    let configured = std::env::var("DATABASE_URL")
         .ok()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| DEFAULT_DATABASE_URL.to_string());
+        .filter(|value| !value.trim().is_empty());
+    if configured.is_none() {
+        adopt_legacy_file(
+            FsPath::new(LEGACY_DATABASE_FILE),
+            FsPath::new(DATABASE_FILE),
+        )?;
+    }
+    let url = configured.unwrap_or_else(|| DEFAULT_DATABASE_URL.to_string());
     let backend = Backend::from_url(&url)?;
     let url = match backend {
         Backend::Sqlite => {
@@ -126,9 +160,34 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    fn adopts_the_legacy_database_file() {
+        let dir = std::env::temp_dir().join(format!("lodestone-db-{:x}", rand::random::<u64>()));
+        fs::create_dir_all(&dir).unwrap();
+        let legacy = dir.join("granite.db");
+        let current = dir.join("lodestone.db");
+        fs::write(&legacy, "db").unwrap();
+        fs::write(dir.join("granite.db-wal"), "wal").unwrap();
+
+        adopt_legacy_file(&legacy, &current).unwrap();
+        assert!(!legacy.exists());
+        assert_eq!(fs::read_to_string(&current).unwrap(), "db");
+        assert_eq!(
+            fs::read_to_string(dir.join("lodestone.db-wal")).unwrap(),
+            "wal"
+        );
+
+        // An existing new file is never overwritten.
+        fs::write(&legacy, "old").unwrap();
+        adopt_legacy_file(&legacy, &current).unwrap();
+        assert_eq!(fs::read_to_string(&current).unwrap(), "db");
+        assert!(legacy.exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn backend_follows_url_scheme() {
         assert_eq!(
-            Backend::from_url("sqlite://data/granite.db"),
+            Backend::from_url("sqlite://data/lodestone.db"),
             Ok(Backend::Sqlite)
         );
         assert_eq!(Backend::from_url("sqlite::memory:"), Ok(Backend::Sqlite));
@@ -141,22 +200,22 @@ mod tests {
             Ok(Backend::Postgres)
         );
         assert!(Backend::from_url("mysql://localhost/x").is_err());
-        assert!(Backend::from_url("data/granite.db").is_err());
+        assert!(Backend::from_url("data/lodestone.db").is_err());
     }
 
     #[test]
     fn sqlite_urls_create_missing_files_by_default() {
         assert_eq!(
-            sqlite_url("sqlite://data/granite.db"),
-            "sqlite://data/granite.db?mode=rwc"
+            sqlite_url("sqlite://data/lodestone.db"),
+            "sqlite://data/lodestone.db?mode=rwc"
         );
         assert_eq!(
-            sqlite_url("sqlite://data/granite.db?cache=shared"),
-            "sqlite://data/granite.db?cache=shared&mode=rwc"
+            sqlite_url("sqlite://data/lodestone.db?cache=shared"),
+            "sqlite://data/lodestone.db?cache=shared&mode=rwc"
         );
         assert_eq!(
-            sqlite_url("sqlite://data/granite.db?mode=ro"),
-            "sqlite://data/granite.db?mode=ro"
+            sqlite_url("sqlite://data/lodestone.db?mode=ro"),
+            "sqlite://data/lodestone.db?mode=ro"
         );
     }
 

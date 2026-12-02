@@ -30,7 +30,7 @@ export function MainNav({ showAdmin = false }: { showAdmin?: boolean }) {
         {serversActive && (
           <span
             aria-hidden
-            className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-[var(--granite-clay)]"
+            className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-[var(--lodestone-clay)]"
           />
         )}
       </Link>
@@ -50,7 +50,7 @@ export function MainNav({ showAdmin = false }: { showAdmin?: boolean }) {
           {adminActive && (
             <span
               aria-hidden
-              className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-[var(--granite-clay)]"
+              className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-[var(--lodestone-clay)]"
             />
           )}
         </Link>

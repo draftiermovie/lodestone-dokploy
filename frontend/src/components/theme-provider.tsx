@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { LEGACY_THEME_STORAGE_KEY, THEME_STORAGE_KEY } from "@/lib/theme";
 
 export type Theme = "light" | "dark";
 
@@ -41,6 +41,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = next;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
+      localStorage.removeItem(LEGACY_THEME_STORAGE_KEY);
     } catch {
       // Storage can be unavailable in private browsing; the choice still
       // applies to this page view.

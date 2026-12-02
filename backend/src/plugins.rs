@@ -32,7 +32,7 @@ const PLUGINS_DIR: &str = "/data/plugins";
 const MANIFEST: &str = "/data/.ls.plugins.yaml";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
-const USER_AGENT: &str = "granite-panel/1.0 (Minecraft server plugin manager)";
+const USER_AGENT: &str = "lodestone-panel/1.0 (Minecraft server plugin manager)";
 /// Jars are larger than text files but still need a hard upper bound.
 const MAX_JAR_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -396,7 +396,7 @@ async fn write_file(
         .map_or(DATA_ROOT, |(parent, _)| parent);
     let name = path.rsplit('/').next().unwrap_or("plugin");
     let temporary = format!(
-        "{parent}/.{name}.granite-{:016x}.part",
+        "{parent}/.{name}.lodestone-{:016x}.part",
         rand::random::<u64>()
     );
 

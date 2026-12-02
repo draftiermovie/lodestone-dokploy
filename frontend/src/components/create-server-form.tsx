@@ -481,7 +481,7 @@ export function CreateServerForm({
               <h2 className="flex items-center gap-2 font-medium">
                 <HugeiconsIcon
                   icon={Layers01Icon}
-                  className="size-4 text-[var(--granite-clay)]"
+                  className="size-4 text-[var(--lodestone-clay)]"
                 />
                 Start from a template
               </h2>
@@ -592,21 +592,21 @@ export function CreateServerForm({
                 className={cn(
                   "relative h-auto flex-col items-center gap-2 rounded-xl p-4 text-center whitespace-normal",
                   mode === option
-                    ? "border-[var(--granite-clay)] bg-[var(--granite-clay)]/5 ring-1 ring-[var(--granite-clay)]/25"
+                    ? "border-[var(--lodestone-clay)] bg-[var(--lodestone-clay)]/5 ring-1 ring-[var(--lodestone-clay)]/25"
                     : "hover:border-foreground/20",
                 )}
               >
                 {mode === option && (
                   <span
                     aria-hidden
-                    className="absolute top-2.5 right-2.5 size-1.5 rounded-full bg-[var(--granite-clay)]"
+                    className="absolute top-2.5 right-2.5 size-1.5 rounded-full bg-[var(--lodestone-clay)]"
                   />
                 )}
                 <span
                   className={cn(
                     "grid size-10 place-items-center rounded-lg bg-muted/50 text-muted-foreground",
                     mode === option &&
-                      "bg-[var(--granite-clay)]/10 text-[var(--granite-clay)]",
+                      "bg-[var(--lodestone-clay)]/10 text-[var(--lodestone-clay)]",
                   )}
                 >
                   <HugeiconsIcon icon={Icon} className="size-5" />
@@ -785,7 +785,7 @@ export function CreateServerForm({
                         className={cn(
                           "h-auto flex-col items-start gap-0.5 rounded-lg p-3 text-left whitespace-normal",
                           engineKey === item.key
-                            ? "border-[var(--granite-clay)] bg-[var(--granite-clay)]/5 ring-1 ring-[var(--granite-clay)]/25"
+                            ? "border-[var(--lodestone-clay)] bg-[var(--lodestone-clay)]/5 ring-1 ring-[var(--lodestone-clay)]/25"
                             : "hover:border-foreground/20",
                         )}
                       >

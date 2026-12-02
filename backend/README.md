@@ -8,7 +8,7 @@ A small [axum](https://github.com/tokio-rs/axum) API written in Rust, backed by 
 cargo run
 ```
 
-The server listens on `http://localhost:3001` by default. Set `PORT` to override it. On startup it creates `data/granite.db` (override with `DATABASE_URL`) and applies the bundled migrations automatically.
+The server listens on `http://localhost:3001` by default. Set `PORT` to override it. On startup it creates `data/lodestone.db` (override with `DATABASE_URL`; an existing `data/granite.db` from before the rename is moved there) and applies the bundled migrations automatically.
 
 ## Database
 
@@ -16,7 +16,7 @@ The database is chosen by the scheme of `DATABASE_URL`; nothing else changes.
 
 | `DATABASE_URL`                                   | Database                                   |
 | ------------------------------------------------ | ------------------------------------------ |
-| unset (default) → `sqlite://data/granite.db`     | SQLite file, created on first start        |
+| unset (default) → `sqlite://data/lodestone.db`   | SQLite file, created on first start        |
 | `sqlite://path/to/file.db`                       | SQLite file, created if missing (add `?mode=rw` to refuse creating it) |
 | `postgres://user:password@host:5432/lodestone`   | PostgreSQL (`postgresql://` works too); the database must exist, tables are created by the migrations |
 
@@ -48,7 +48,7 @@ Add every new schema change to **both** directories with the same version number
 
 ## Authentication
 
-Sessions are opaque random tokens stored hashed in the database and sent in an `httpOnly`, `SameSite=Lax` cookie named `granite_session`. "Keep me signed in" (on by default) issues a 365-day persistent cookie; opting out issues a 12-hour one. Active sessions are renewed on use, and the cookie is only marked `Secure` when the request is HTTPS, so an HTTP deployment on a LAN address still stays signed in. Passwords are hashed with Argon2id.
+Sessions are opaque random tokens stored hashed in the database and sent in an `httpOnly`, `SameSite=Lax` cookie named `lodestone_session` (the pre-rename `granite_session` cookie is still accepted). "Keep me signed in" (on by default) issues a 365-day persistent cookie; opting out issues a 12-hour one. Active sessions are renewed on use, and the cookie is only marked `Secure` when the request is HTTPS, so an HTTP deployment on a LAN address still stays signed in. Passwords are hashed with Argon2id.
 
 | Method | Path                  | Body                                        | Response                                  |
 | ------ | --------------------- | ------------------------------------------- | ----------------------------------------- |
@@ -128,7 +128,7 @@ Owners can grant other registered accounts explicit permissions on a server. The
 
 | Variable            | Default                                    | Purpose                                              |
 | ------------------- | ------------------------------------------ | ---------------------------------------------------- |
-| `DATABASE_URL`      | `sqlite://data/granite.db`                 | `sqlite://…` or `postgres://…`, see [Database](#database) |
+| `DATABASE_URL`      | `sqlite://data/lodestone.db`               | `sqlite://…` or `postgres://…`, see [Database](#database) |
 | `DATABASE_MAX_CONNECTIONS` | `5`                                 | Database connection pool size                        |
 | `CONTAINER_RUNTIME` | `podman`                                   | Container CLI (`docker` works too, e.g. for testing) |
 | `MC_IMAGE`          | `docker.io/itzg/minecraft-server:latest`   | Server image                                         |

@@ -1,6 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-const SESSION_COOKIE = "granite_session";
+import {
+  LEGACY_SESSION_COOKIE,
+  SESSION_COOKIE,
+  sessionToken,
+} from "@/lib/session";
+
 const API_ORIGIN = process.env.API_URL ?? "http://localhost:3001";
 
 /**
@@ -12,7 +17,7 @@ const API_ORIGIN = process.env.API_URL ?? "http://localhost:3001";
  * API_URL without exposing credentials to the browser or duplicating secrets.
  */
 export async function proxy(request: NextRequest) {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const token = sessionToken(request.cookies);
   if (!token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
@@ -29,7 +34,20 @@ export async function proxy(request: NextRequest) {
     // If the API is unreachable, let the page render its own error state.
   }
 
-  return NextResponse.next();
+  const next = NextResponse.next();
+  // Move a sign-in from before the rename to the new cookie name. The API
+  // still decides when the session expires.
+  if (!request.cookies.has(SESSION_COOKIE)) {
+    next.cookies.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 365 * 24 * 60 * 60,
+    });
+    next.cookies.delete(LEGACY_SESSION_COOKIE);
+  }
+  return next;
 }
 
 export const config = {

@@ -169,6 +169,11 @@ pub struct TemplateSettings {
     pub network_alias: Option<String>,
 }
 
+/// Label every server container carries, with the server's id as value.
+pub const SERVER_LABEL: &str = "lodestone.server-id";
+/// The same label on containers created before the rename to Lodestone.
+pub const LEGACY_SERVER_LABEL: &str = "granite.server-id";
+
 /// One container's live resource usage.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -512,7 +517,7 @@ impl Runtime {
         limits: Limits,
         network: &[String],
     ) -> Result<(), String> {
-        let label = format!("granite.server-id={server_id}");
+        let label = format!("{SERVER_LABEL}={server_id}");
         let volume = format!("{container}-data:/data");
         let limit_args = LimitArgs::new(limits);
         let mut args = vec![
@@ -564,8 +569,10 @@ impl Runtime {
         {
             return Ok(false);
         }
-        let Some(server_id) = info["Config"]["Labels"]["granite.server-id"]
+        let labels = &info["Config"]["Labels"];
+        let Some(server_id) = labels[SERVER_LABEL]
             .as_str()
+            .or_else(|| labels[LEGACY_SERVER_LABEL].as_str())
             .and_then(|value| value.parse::<i64>().ok())
         else {
             return Ok(false);
@@ -634,7 +641,7 @@ impl Runtime {
         limits: Limits,
         template: &TemplateSettings,
     ) -> Result<(), String> {
-        let label = format!("granite.server-id={server_id}");
+        let label = format!("{SERVER_LABEL}={server_id}");
         let container_port = template
             .container_port
             .unwrap_or(crate::services::DEFAULT_CONTAINER_PORT);
@@ -678,7 +685,7 @@ impl Runtime {
         server_id: i64,
         limits: Limits,
     ) -> Result<(), String> {
-        let label = format!("granite.server-id={server_id}");
+        let label = format!("{SERVER_LABEL}={server_id}");
         let volume = format!("{container}-data:/data");
         let limit_args = LimitArgs::new(limits);
         let mut args = vec![
@@ -774,23 +781,30 @@ impl Runtime {
     /// States of all Lodestone containers by name, from a single `ps` call.
     /// Empty if the runtime is unavailable.
     pub async fn states(&self) -> HashMap<String, String> {
-        let output = self
-            .run_checked(&[
-                "ps",
-                "--all",
-                "--filter",
-                "label=granite.server-id",
-                "--format",
-                "{{.Names}}\t{{.State}}",
-            ])
-            .await
-            .unwrap_or_default();
-
-        output
-            .lines()
-            .filter_map(|line| line.split_once('\t'))
-            .map(|(name, state)| (name.trim().to_string(), state.trim().to_lowercase()))
-            .collect()
+        // Containers created before the rename carry the legacy label; label
+        // filters combine with AND, so ask once per label.
+        let mut states = HashMap::new();
+        for label in [SERVER_LABEL, LEGACY_SERVER_LABEL] {
+            let filter = format!("label={label}");
+            let output = self
+                .run_checked(&[
+                    "ps",
+                    "--all",
+                    "--filter",
+                    &filter,
+                    "--format",
+                    "{{.Names}}\t{{.State}}",
+                ])
+                .await
+                .unwrap_or_default();
+            states.extend(
+                output
+                    .lines()
+                    .filter_map(|line| line.split_once('\t'))
+                    .map(|(name, state)| (name.trim().to_string(), state.trim().to_lowercase())),
+            );
+        }
+        states
     }
 
     /// Live CPU and memory usage of the given running containers, from a
@@ -948,7 +962,7 @@ impl Runtime {
             container_cmd
         };
 
-        let label = format!("granite.server-id={server_id}");
+        let label = format!("{SERVER_LABEL}={server_id}");
         let publish = publish_arg(exposure, host_port, container_port);
         let volume = format!("{container}-data:/data");
         let network = self.network_args(network_alias).await;
@@ -1115,8 +1129,8 @@ mod tests {
     #[test]
     fn parses_stats_lines() {
         let (name, stats) =
-            super::parse_stats_line("granite-mc-1\t12.50%\t120.5MiB / 1GiB").unwrap();
-        assert_eq!(name, "granite-mc-1");
+            super::parse_stats_line("lodestone-1\t12.50%\t120.5MiB / 1GiB").unwrap();
+        assert_eq!(name, "lodestone-1");
         assert!((stats.cpu_percent - 12.5).abs() < f64::EPSILON);
         assert_eq!(stats.memory_bytes, 126_353_408);
         assert_eq!(stats.memory_limit_bytes, 1_073_741_824);

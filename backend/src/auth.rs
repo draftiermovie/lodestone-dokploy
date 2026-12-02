@@ -22,7 +22,17 @@ use crate::{
     roles::{self, Permission},
 };
 
-pub const SESSION_COOKIE: &str = "granite_session";
+pub const SESSION_COOKIE: &str = "lodestone_session";
+/// Cookie name used before the rename to Lodestone. Still accepted, so
+/// existing sign-ins keep working; the web app moves it to the new name.
+pub const LEGACY_SESSION_COOKIE: &str = "granite_session";
+
+/// The session token from the current or the legacy cookie.
+fn session_token(jar: &CookieJar) -> Option<String> {
+    jar.get(SESSION_COOKIE)
+        .or_else(|| jar.get(LEGACY_SESSION_COOKIE))
+        .map(|cookie| cookie.value().to_string())
+}
 /// Default session lifetime. Active sessions are renewed on use, so staying
 /// active keeps the user signed in without a new login.
 const SESSION_TTL: Duration = Duration::from_secs(60 * 60 * 24 * 30);
@@ -363,11 +373,11 @@ pub(crate) async fn start_session(
 }
 
 pub async fn current_user(db: &Db, jar: &CookieJar) -> Result<User, ApiError> {
-    let Some(cookie) = jar.get(SESSION_COOKIE) else {
+    let Some(token) = session_token(jar) else {
         return Err(unauthorized());
     };
 
-    let token_hash = hash_token(cookie.value());
+    let token_hash = hash_token(&token);
     let user: User = sqlx::query_as::<_, UserRow>(select_user!(
         "JOIN sessions s ON s.user_id = u.id
           WHERE s.token_hash = $1 AND s.expires_at > $2"
@@ -704,9 +714,8 @@ pub async fn change_password(
 
     // A password reset should end every other session, including ones an
     // attacker may have started with a stolen password.
-    let current_hash = jar
-        .get(SESSION_COOKIE)
-        .map(|cookie| hash_token(cookie.value()))
+    let current_hash = session_token(&jar)
+        .map(|token| hash_token(&token))
         .unwrap_or_default();
     let _ = sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
         .bind(user.id)
@@ -718,20 +727,25 @@ pub async fn change_password(
 }
 
 pub async fn logout(State(state): State<AppState>, jar: CookieJar) -> (CookieJar, StatusCode) {
-    if let Some(cookie) = jar.get(SESSION_COOKIE) {
+    if let Some(token) = session_token(&jar) {
         let _ = sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
-            .bind(hash_token(cookie.value()))
+            .bind(hash_token(&token))
             .execute(&state.db)
             .await;
     }
 
-    let removal = Cookie::build((SESSION_COOKIE, ""))
-        .path("/")
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .max_age(CookieDuration::ZERO)
-        .build();
-    (jar.remove(removal), StatusCode::NO_CONTENT)
+    let removal = |name: &'static str| {
+        Cookie::build((name, ""))
+            .path("/")
+            .http_only(true)
+            .same_site(SameSite::Lax)
+            .max_age(CookieDuration::ZERO)
+            .build()
+    };
+    let jar = jar
+        .remove(removal(SESSION_COOKIE))
+        .remove(removal(LEGACY_SESSION_COOKIE));
+    (jar, StatusCode::NO_CONTENT)
 }
 
 /// All registered users, used e.g. to pick a server owner. Accounts allowed to
