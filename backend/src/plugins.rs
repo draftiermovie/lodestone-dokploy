@@ -36,8 +36,26 @@ const USER_AGENT: &str = "lodestone-panel/1.0 (Minecraft server plugin manager)"
 /// Jars are larger than text files but still need a hard upper bound.
 const MAX_JAR_BYTES: u64 = 64 * 1024 * 1024;
 
-const MODRINTH: &str = "https://api.modrinth.com/v2";
-const SPIGET: &str = "https://api.spiget.org/v2";
+const DEFAULT_MODRINTH: &str = "https://api.modrinth.com/v2";
+const DEFAULT_SPIGET: &str = "https://api.spiget.org/v2";
+
+/// Registry base URL: `MODRINTH_API_URL` / `SPIGET_API_URL` override the
+/// public APIs (a mirror, or a local stand-in for tests).
+fn registry_url(variable: &str, default: &str) -> String {
+    std::env::var(variable)
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| value.starts_with("http"))
+        .unwrap_or_else(|| default.to_string())
+}
+
+fn modrinth() -> String {
+    registry_url("MODRINTH_API_URL", DEFAULT_MODRINTH)
+}
+
+fn spiget() -> String {
+    registry_url("SPIGET_API_URL", DEFAULT_SPIGET)
+}
 
 // ---------------------------------------------------------------------------
 // Wire types
@@ -644,8 +662,9 @@ pub async fn list(
 
 fn modrinth_search_url(query: &str, page: u32) -> String {
     let facets = "[[\"project_type:plugin\"]]";
+    let modrinth = modrinth();
     format!(
-        "{MODRINTH}/search?query={}&facets={}&limit=20&offset={}",
+        "{modrinth}/search?query={}&facets={}&limit=20&offset={}",
         url_encode(query),
         url_encode(facets),
         page.saturating_mul(20)
@@ -682,8 +701,9 @@ pub async fn search(
         }
     }
     if want_spigot {
+        let spiget = spiget();
         let url = format!(
-            "{SPIGET}/search/resources/{}?size=20&page={}",
+            "{spiget}/search/resources/{}?size=20&page={}",
             url_encode(&query.query),
             query.page.saturating_add(1)
         );
@@ -930,7 +950,7 @@ async fn modrinth_archive(
     loaders: &[&str],
     versions: &[String],
 ) -> Result<(String, Option<String>), String> {
-    let mut url = format!("{MODRINTH}/project/{}/version", url_encode(id));
+    let mut url = format!("{}/project/{}/version", modrinth(), url_encode(id));
     if !versions.is_empty() {
         let loaders_json = serde_json::to_string(loaders).unwrap_or_else(|_| "[]".to_string());
         let versions_json = serde_json::to_string(versions).unwrap_or_else(|_| "[]".to_string());
@@ -946,7 +966,7 @@ async fn modrinth_archive(
         .map_err(|_| "Modrinth returned an invalid version list.".to_string())?;
     if list.is_empty() && !versions.is_empty() {
         // Version detection may be wrong; retry without the version filter.
-        let fallback = format!("{MODRINTH}/project/{}/version", url_encode(id));
+        let fallback = format!("{}/project/{}/version", modrinth(), url_encode(id));
         let body = get_text(client, &fallback).await?;
         list = serde_json::from_str(&body).unwrap_or_default();
     }
@@ -1000,7 +1020,7 @@ async fn spiget_archive(
     client: &reqwest::Client,
     id: &str,
 ) -> Result<(String, Option<String>), String> {
-    let latest = format!("{SPIGET}/resources/{id}/versions/latest");
+    let latest = format!("{}/resources/{id}/versions/latest", spiget());
     let mut version_name = None;
     let mut url = None;
     if let Ok(body) = get_text(client, &latest).await
@@ -1015,9 +1035,9 @@ async fn spiget_archive(
 
     let url = match url {
         Some(url) if url.starts_with("http") => url,
-        Some(url) => format!("{SPIGET}/{}", url.trim_start_matches('/')),
+        Some(url) => format!("{}/{}", spiget(), url.trim_start_matches('/')),
         // The download endpoint redirects to the latest jar.
-        None => format!("{SPIGET}/resources/{id}/download"),
+        None => format!("{}/resources/{id}/download", spiget()),
     };
     Ok((url, version_name))
 }
@@ -1032,7 +1052,7 @@ struct PluginMeta {
 }
 
 async fn modrinth_meta(client: &reqwest::Client, id: &str) -> PluginMeta {
-    let url = format!("{MODRINTH}/project/{}", url_encode(id));
+    let url = format!("{}/project/{}", modrinth(), url_encode(id));
     let Ok(body) = get_text(client, &url).await else {
         return PluginMeta::default();
     };
@@ -1049,7 +1069,7 @@ async fn modrinth_meta(client: &reqwest::Client, id: &str) -> PluginMeta {
 }
 
 async fn spiget_meta(client: &reqwest::Client, id: &str) -> PluginMeta {
-    let url = format!("{SPIGET}/resources/{id}");
+    let url = format!("{}/resources/{id}", spiget());
     let Ok(body) = get_text(client, &url).await else {
         return PluginMeta::default();
     };
@@ -1101,6 +1121,108 @@ fn safe_jar_name(url: &str, fallback: Option<&str>) -> String {
     safe
 }
 
+/// The newest downloadable jar of a plugin that suits the server.
+#[derive(Debug, Clone)]
+struct Release {
+    url: String,
+    version: Option<String>,
+    /// File name to use when the URL does not end in a jar name (Spiget).
+    fallback_name: Option<String>,
+}
+
+impl Release {
+    fn file_name(&self) -> String {
+        safe_jar_name(&self.url, self.fallback_name.as_deref())
+    }
+}
+
+/// Look up the release `install` would pick: for Modrinth the newest version
+/// for the server's loader and Minecraft version, for Spigot the latest.
+async fn latest_release(
+    client: &reqwest::Client,
+    source: PluginSource,
+    id: &str,
+    software: &str,
+    game_versions: &[String],
+) -> Result<Release, String> {
+    match source {
+        PluginSource::Modrinth => {
+            let loaders = loaders_for(software);
+            let (url, version) = modrinth_archive(client, id, &loaders, game_versions).await?;
+            Ok(Release {
+                url,
+                version,
+                fallback_name: None,
+            })
+        }
+        PluginSource::Spigot => {
+            let (url, version) = spiget_archive(client, id).await?;
+            Ok(Release {
+                url,
+                version,
+                fallback_name: Some(format!("{id}.jar")),
+            })
+        }
+        PluginSource::External => Err("External plugins have no registry.".to_string()),
+    }
+}
+
+/// Download a plugin jar, refusing anything over [`MAX_JAR_BYTES`].
+async fn download_jar(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, ApiError> {
+    let too_large = || {
+        ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "That plugin is larger than 64 MiB.",
+        )
+    };
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| internal("Could not download the plugin."))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(internal(format!("Plugin download failed (HTTP {status}).")));
+    }
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_JAR_BYTES)
+    {
+        return Err(too_large());
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|_| internal("Could not download the plugin."))?;
+    if bytes.len() as u64 > MAX_JAR_BYTES {
+        return Err(too_large());
+    }
+    Ok(bytes.to_vec())
+}
+
+/// Numeric parts of a version (`v5.4.102-SNAPSHOT` → [5, 4, 102]).
+fn version_numbers(version: &str) -> Vec<u64> {
+    version
+        .split(|ch: char| !ch.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .filter_map(|part| part.parse().ok())
+        .collect()
+}
+
+/// Whether `latest` is an update over `current`. Versions are free-form, so
+/// numbers are compared when both have them; otherwise any difference counts.
+fn is_newer(current: &str, latest: &str) -> bool {
+    let (current, latest) = (current.trim(), latest.trim());
+    if current.eq_ignore_ascii_case(latest) {
+        return false;
+    }
+    let (a, b) = (version_numbers(current), version_numbers(latest));
+    if a.is_empty() || b.is_empty() || a == b {
+        return true;
+    }
+    b > a
+}
+
 pub async fn install(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -1134,51 +1256,12 @@ pub async fn install(
                 .unwrap_or_default(),
         };
 
-    let (download_url, version_name, fallback_name) = match source {
-        PluginSource::Modrinth => {
-            let loaders = loaders_for(&software);
-            let (url, version) = modrinth_archive(&client, plugin_id, &loaders, &game_versions)
-                .await
-                .map_err(internal)?;
-            (url, version, None)
-        }
-        PluginSource::Spigot => {
-            let (url, version) = spiget_archive(&client, plugin_id).await.map_err(internal)?;
-            (url, version, Some(format!("{plugin_id}.jar")))
-        }
-        PluginSource::External => unreachable!("external plugins cannot be installed"),
-    };
-
-    let file = safe_jar_name(&download_url, fallback_name.as_deref());
-
-    let response = client
-        .get(&download_url)
-        .send()
+    let release = latest_release(&client, source, plugin_id, &software, &game_versions)
         .await
-        .map_err(|_| internal("Could not download the plugin."))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(internal(format!("Plugin download failed (HTTP {status}).")));
-    }
-    if response
-        .content_length()
-        .is_some_and(|len| len > MAX_JAR_BYTES)
-    {
-        return Err(ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "That plugin is larger than 64 MiB.",
-        ));
-    }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|_| internal("Could not download the plugin."))?;
-    if bytes.len() as u64 > MAX_JAR_BYTES {
-        return Err(ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "That plugin is larger than 64 MiB.",
-        ));
-    }
+        .map_err(internal)?;
+    let file = release.file_name();
+    let version_name = release.version.clone();
+    let bytes = download_jar(&client, &release.url).await?;
 
     run(state
         .runtime
@@ -1189,7 +1272,7 @@ pub async fn install(
     if !input.replace && exists(&state, &container, &target).await {
         return Err(conflict(format!("“{file}” is already installed.")));
     }
-    write_file(&state, &container, &target, bytes.as_ref()).await?;
+    write_file(&state, &container, &target, &bytes).await?;
 
     let meta = match source {
         PluginSource::Modrinth => modrinth_meta(&client, plugin_id).await,
@@ -1275,6 +1358,216 @@ pub async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------------------------------------------------------------------------
+// GET /v0/servers/{id}/plugins/updates, POST /v0/servers/{id}/plugins/{file}/update
+// ---------------------------------------------------------------------------
+
+/// Most registry lookups one update check runs at a time.
+const UPDATE_CHECK_CONCURRENCY: usize = 6;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginUpdate {
+    file: String,
+    name: String,
+    source: PluginSource,
+    current: Option<String>,
+    latest: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatesResponse {
+    /// Plugins with a newer release.
+    updates: Vec<PluginUpdate>,
+    /// How many managed plugins were checked.
+    checked: usize,
+    /// Plugins whose registry could not be reached, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    errors: Vec<String>,
+}
+
+/// Managed Modrinth/Spigot plugins whose jar is still on disk.
+async fn updatable_entries(
+    state: &AppState,
+    container: &str,
+) -> Vec<(ManifestEntry, PluginSource)> {
+    let files = jar_names(state, container).await;
+    manifest(state, container)
+        .await
+        .into_iter()
+        .filter(|entry| files.contains(&entry.file))
+        .filter_map(|entry| {
+            let source = PluginSource::parse(entry.source.as_deref())?;
+            (source != PluginSource::External && entry.slug.is_some()).then_some((entry, source))
+        })
+        .collect()
+}
+
+/// Check every managed plugin against its registry.
+pub async fn updates(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+) -> Result<Json<UpdatesResponse>, ApiError> {
+    use futures_util::{StreamExt, stream};
+
+    let (container, _, software) = authorize(&state, id, &jar).await?;
+    let entries = updatable_entries(&state, &container).await;
+    let client = http_client()?;
+    let game_versions: Vec<String> = detect_version(&state, &container)
+        .await
+        .into_iter()
+        .collect();
+
+    let checked = entries.len();
+    let results: Vec<(ManifestEntry, PluginSource, Result<Release, String>)> =
+        stream::iter(entries)
+            .map(|(entry, source)| {
+                let client = client.clone();
+                let software = software.clone();
+                let game_versions = game_versions.clone();
+                async move {
+                    let slug = entry.slug.clone().unwrap_or_default();
+                    let release =
+                        latest_release(&client, source, &slug, &software, &game_versions).await;
+                    (entry, source, release)
+                }
+            })
+            .buffer_unordered(UPDATE_CHECK_CONCURRENCY)
+            .collect()
+            .await;
+
+    let mut updates = Vec::new();
+    let mut errors = Vec::new();
+    for (entry, source, release) in results {
+        let name = entry
+            .name
+            .clone()
+            .unwrap_or_else(|| name_from_file(&entry.file));
+        match release {
+            Ok(release) => {
+                let newer = match (&entry.version, &release.version) {
+                    (Some(current), Some(latest)) => is_newer(current, latest),
+                    // Unknown versions: a different jar means a different release.
+                    _ => release.file_name() != entry.file,
+                };
+                if newer {
+                    updates.push(PluginUpdate {
+                        file: entry.file,
+                        name,
+                        source,
+                        current: entry.version,
+                        latest: release.version,
+                    });
+                }
+            }
+            Err(error) => {
+                eprintln!("Update check for {name} failed: {error}");
+                errors.push(name);
+            }
+        }
+    }
+    updates.sort_by_key(|update| update.name.to_lowercase());
+    errors.sort();
+    Ok(Json(UpdatesResponse {
+        updates,
+        checked,
+        errors,
+    }))
+}
+
+/// Replace a managed plugin with its newest release. The old jar is removed
+/// when the new one has a different name; the server loads the new version on
+/// its next restart.
+pub async fn update(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path((id, file)): Path<(i64, String)>,
+) -> Result<Json<InstallResponse>, ApiError> {
+    let (container, user, software) = authorize(&state, id, &jar).await?;
+    let file = entry_name(&file)?;
+    let mut entries = manifest(&state, &container).await;
+    let Some(index) = entries.iter().position(|entry| entry.file == file) else {
+        return Err(not_found("That plugin is not managed by the panel."));
+    };
+    let entry = entries[index].clone();
+    let Some(source) = PluginSource::parse(entry.source.as_deref())
+        .filter(|source| *source != PluginSource::External)
+    else {
+        return Err(bad_request(
+            "Only Modrinth and Spigot plugins can be updated.",
+        ));
+    };
+    let Some(slug) = entry.slug.clone() else {
+        return Err(bad_request("This plugin has no registry id."));
+    };
+    let old_path = format!("{PLUGINS_DIR}/{file}");
+    if !exists(&state, &container, &old_path).await {
+        return Err(not_found("That plugin is not installed."));
+    }
+
+    let client = http_client()?;
+    let game_versions: Vec<String> = detect_version(&state, &container)
+        .await
+        .into_iter()
+        .collect();
+    let release = latest_release(&client, source, &slug, &software, &game_versions)
+        .await
+        .map_err(internal)?;
+    let new_file = release.file_name();
+    if let (Some(current), Some(latest)) = (&entry.version, &release.version)
+        && !is_newer(current, latest)
+        && new_file == file
+    {
+        return Err(conflict(format!(
+            "{} is already up to date.",
+            entry.name.as_deref().unwrap_or(&file)
+        )));
+    }
+    // Never overwrite a different plugin that happens to use the new name.
+    let new_path = format!("{PLUGINS_DIR}/{new_file}");
+    if new_file != file && exists(&state, &container, &new_path).await {
+        return Err(conflict(format!(
+            "“{new_file}” already exists in the plugins folder; remove it first."
+        )));
+    }
+
+    let bytes = download_jar(&client, &release.url).await?;
+    write_file(&state, &container, &new_path, &bytes).await?;
+    if new_file != file {
+        run(state
+            .runtime
+            .file_command(&container, false)
+            .args(["rm", "-f", "--", &old_path]))
+        .await?;
+    }
+
+    let previous = entry.version.clone();
+    let updated = ManifestEntry {
+        file: new_file,
+        version: release.version.clone(),
+        ..entry
+    };
+    entries[index] = updated.clone();
+    save_manifest(&state, &container, &entries).await?;
+
+    let name = updated
+        .name
+        .clone()
+        .unwrap_or_else(|| name_from_file(&updated.file));
+    let detail = format!(
+        "{name} {} → {}",
+        previous.as_deref().unwrap_or("?"),
+        updated.version.as_deref().unwrap_or("?")
+    );
+    crate::activity::record(&state.db, id, user.id, "plugin_updated", Some(&detail)).await;
+
+    Ok(Json(InstallResponse {
+        plugin: managed_plugin(&updated),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1318,6 +1611,19 @@ mod tests {
         );
         assert_eq!(extract_version("nothing here"), None);
         assert_eq!(parse_version_at("1.21", 0), Some("1.21".to_string()));
+    }
+
+    #[test]
+    fn compares_plugin_versions() {
+        assert!(is_newer("5.4.101", "5.4.102"));
+        assert!(is_newer("v1.9", "1.10"));
+        assert!(!is_newer("2.0.0", "1.9.9"));
+        assert!(!is_newer("1.2.3", "1.2.3"));
+        assert!(!is_newer("1.2.3", " 1.2.3 "));
+        // Same numbers, different labels (e.g. a rebuild): still an update.
+        assert!(is_newer("1.0-beta", "1.0"));
+        // Unparsable names: any change counts.
+        assert!(is_newer("latest", "stable"));
     }
 
     #[test]

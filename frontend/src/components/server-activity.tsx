@@ -13,6 +13,7 @@ import {
   ListPlusIcon,
   LogOutIcon,
   PlayIcon,
+  PuzzleIcon,
   RotateCwIcon,
   ServerIcon,
   Settings01Icon,
@@ -72,6 +73,24 @@ const eventStyles: Record<string, EventStyle> = {
     tone: "gray",
     category: "server",
     text: () => <>changed the server settings</>,
+  },
+  plugin_installed: {
+    icon: PuzzleIcon,
+    tone: "green",
+    category: "server",
+    text: (detail) => <>installed the plugin {detail}</>,
+  },
+  plugin_updated: {
+    icon: PuzzleIcon,
+    tone: "sky",
+    category: "server",
+    text: (detail) => <>updated the plugin {detail}</>,
+  },
+  plugin_removed: {
+    icon: PuzzleIcon,
+    tone: "red",
+    category: "server",
+    text: (detail) => <>removed the plugin {detail}</>,
   },
   skript_reloaded: {
     icon: RotateCwIcon,

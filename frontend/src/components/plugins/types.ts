@@ -36,3 +36,19 @@ export type PluginSearchResponse = {
 };
 
 export type PluginInstallResponse = { plugin: ManagedPlugin };
+
+/** A managed plugin with a newer release on its registry. */
+export type PluginUpdate = {
+  file: string;
+  name: string;
+  source: PluginSource;
+  current: string | null;
+  latest: string | null;
+};
+
+export type PluginUpdatesResponse = {
+  updates: PluginUpdate[];
+  checked: number;
+  /** Plugins whose registry could not be reached. */
+  errors?: string[];
+};

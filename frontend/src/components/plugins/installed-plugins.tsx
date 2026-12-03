@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowUp02Icon,
   LoaderCircleIcon,
   PuzzleIcon,
   RefreshIcon,
@@ -14,6 +15,8 @@ import { PluginIcon } from "@/components/plugins/plugin-icon";
 import type {
   ManagedPlugin,
   PluginsResponse,
+  PluginUpdate,
+  PluginUpdatesResponse,
 } from "@/components/plugins/types";
 import { formatDownloads, sourceLabel } from "@/components/plugins/utils";
 import {
@@ -30,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/files";
+import { cn } from "@/lib/utils";
 
 /** Plugins currently on disk, both tracked and untracked. */
 export function InstalledPlugins({ serverId }: { serverId: number }) {
@@ -38,6 +42,44 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [busyFile, setBusyFile] = useState<string | null>(null);
   const [confirmFile, setConfirmFile] = useState<string | null>(null);
+  const [updates, setUpdates] = useState<Map<string, PluginUpdate>>(new Map());
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [updatingAll, setUpdatingAll] = useState(false);
+  /** Updated this visit; the server loads them on its next restart. */
+  const [needsRestart, setNeedsRestart] = useState(false);
+
+  const checkUpdates = useCallback(async () => {
+    setChecking(true);
+    try {
+      const response = await fetch(`/v0/servers/${serverId}/plugins/updates`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error(
+          await errorMessage(response, "Could not check for updates."),
+        );
+      }
+      const data = (await response.json()) as PluginUpdatesResponse;
+      setUpdates(new Map(data.updates.map((update) => [update.file, update])));
+      const failed = data.errors ?? [];
+      setCheckNote(
+        data.checked === 0
+          ? null
+          : failed.length > 0
+            ? `Could not reach the registry for ${failed.join(", ")}.`
+            : data.updates.length === 0
+              ? "All managed plugins are up to date."
+              : null,
+      );
+    } catch (cause) {
+      setCheckNote(
+        cause instanceof Error ? cause.message : "Could not check for updates.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }, [serverId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,7 +106,54 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
   // doubles as the "load on tab open" behaviour.
   useEffect(() => {
     void load();
-  }, [load]);
+    void checkUpdates();
+  }, [load, checkUpdates]);
+
+  /** Update one plugin; returns whether it worked. */
+  async function update(plugin: ManagedPlugin, quiet = false) {
+    setBusyFile(plugin.file);
+    try {
+      const response = await fetch(
+        `/v0/servers/${serverId}/plugins/${encodeURIComponent(plugin.file)}/update`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await errorMessage(response, `Could not update ${plugin.name}.`),
+        );
+      }
+      setUpdates((current) => {
+        const next = new Map(current);
+        next.delete(plugin.file);
+        return next;
+      });
+      setNeedsRestart(true);
+      if (!quiet) toast.success(`${plugin.name} updated`);
+      return true;
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Could not update plugin.",
+      );
+      return false;
+    } finally {
+      setBusyFile(null);
+    }
+  }
+
+  async function updateAll() {
+    setUpdatingAll(true);
+    let done = 0;
+    // One at a time: each update rewrites the plugin manifest.
+    for (const plugin of plugins) {
+      if (!updates.has(plugin.file)) continue;
+      if (await update(plugin, true)) done += 1;
+    }
+    setUpdatingAll(false);
+    if (done > 0) {
+      toast.success(`${done} plugin${done === 1 ? "" : "s"} updated`);
+    }
+    await load();
+  }
 
   async function uninstall(plugin: ManagedPlugin) {
     setBusyFile(plugin.file);
@@ -104,16 +193,55 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
             ? "No plugins found on this server."
             : `${managed.length} managed · ${external.length} external`}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={loading}
-          onClick={() => void load()}
-        >
-          <HugeiconsIcon icon={RefreshIcon} className="size-3.5" />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {updates.size > 0 && (
+            <Button
+              size="sm"
+              disabled={busyFile !== null || updatingAll}
+              onClick={() => void updateAll()}
+            >
+              <HugeiconsIcon
+                icon={updatingAll ? LoaderCircleIcon : ArrowUp02Icon}
+                className={cn(
+                  "size-3.5",
+                  updatingAll && "animate-spin motion-reduce:animate-none",
+                )}
+              />
+              Update all ({updates.size})
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || checking}
+            onClick={() => {
+              void load();
+              void checkUpdates();
+            }}
+          >
+            <HugeiconsIcon
+              icon={checking ? LoaderCircleIcon : RefreshIcon}
+              className={cn(
+                "size-3.5",
+                checking && "animate-spin motion-reduce:animate-none",
+              )}
+            />
+            {checking ? "Checking" : "Check for updates"}
+          </Button>
+        </div>
       </div>
+
+      {needsRestart && (
+        <p
+          role="status"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300"
+        >
+          Restart the server to load the updated plugins.
+        </p>
+      )}
+      {checkNote && !checking && (
+        <p className="text-xs text-muted-foreground">{checkNote}</p>
+      )}
 
       {error && (
         <div
@@ -179,6 +307,14 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
                             v{plugin.version}
                           </Badge>
                         )}
+                        {updates.has(plugin.file) && (
+                          <Badge className="bg-emerald-600 text-white dark:bg-emerald-500">
+                            <HugeiconsIcon icon={ArrowUp02Icon} />
+                            {updates.get(plugin.file)?.latest
+                              ? `v${updates.get(plugin.file)?.latest} available`
+                              : "Update available"}
+                          </Badge>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {plugin.author ? `by ${plugin.author} · ` : ""}
@@ -188,14 +324,38 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
                         <span className="font-mono">{plugin.file}</span>
                       </p>
                     </div>
+                    {updates.has(plugin.file) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyFile !== null || updatingAll}
+                        onClick={async () => {
+                          if (await update(plugin)) await load();
+                        }}
+                      >
+                        <HugeiconsIcon
+                          icon={
+                            busyFile === plugin.file
+                              ? LoaderCircleIcon
+                              : ArrowUp02Icon
+                          }
+                          className={cn(
+                            "size-3.5",
+                            busyFile === plugin.file &&
+                              "animate-spin motion-reduce:animate-none",
+                          )}
+                        />
+                        {busyFile === plugin.file ? "Updating" : "Update"}
+                      </Button>
+                    )}
                     <Button
                       variant="destructive"
                       size="sm"
-                      disabled={busyFile !== null}
+                      disabled={busyFile !== null || updatingAll}
                       onClick={() => setConfirmFile(plugin.file)}
                     >
                       <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
-                      {busyFile === plugin.file ? "Removing" : "Uninstall"}
+                      Uninstall
                     </Button>
                   </li>
                 ))}

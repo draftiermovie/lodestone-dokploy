@@ -203,7 +203,12 @@ async fn main() {
         .route("/v0/servers/{id}/plugins", get(plugins::list))
         .route("/v0/servers/{id}/plugins/search", get(plugins::search))
         .route("/v0/servers/{id}/plugins/install", post(plugins::install))
+        .route("/v0/servers/{id}/plugins/updates", get(plugins::updates))
         .route("/v0/servers/{id}/plugins/{file}", delete(plugins::remove))
+        .route(
+            "/v0/servers/{id}/plugins/{file}/update",
+            post(plugins::update),
+        )
         .layer(middleware::from_fn(same_origin_writes))
         .layer(middleware::from_fn(security_headers))
         .with_state(state);
