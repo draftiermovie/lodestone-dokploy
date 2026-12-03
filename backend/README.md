@@ -143,5 +143,9 @@ Owners can grant other registered accounts explicit permissions on a server. The
 | `S3_SECRET_KEY`     | dev key in `deploy/garage/generated.env`       | S3 secret key                              |
 | `COOKIE_SECURE`     | request scheme                                 | Override the session cookie `Secure` flag  |
 | `ALLOWED_IMAGE_PREFIXES`   | unset                                   | Comma-separated allowed image registries   |
+| `SFTP_PORT_BASE`           | `2022`                                  | First host port for per-server SFTP        |
+| `SFTP_IMAGE`               | `docker.io/atmoz/sftp:alpine`           | Image of the per-server SFTP containers    |
+| `MODRINTH_API_URL`         | `https://api.modrinth.com/v2`           | Modrinth API or mirror                     |
+| `SPIGET_API_URL`           | `https://api.spiget.org/v2`             | Spiget API or mirror                       |
 
 With rootless Podman, the user running the API must be able to run `podman` and publish the chosen ports (ports below 1024 need extra configuration).

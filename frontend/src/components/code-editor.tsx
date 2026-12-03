@@ -3,7 +3,11 @@
 // Do not import this module statically from other components: Monaco needs
 // `window` at module evaluation. Use `@/components/lazy-code-editor` instead.
 
-import Editor from "@monaco-editor/react";
+import {
+  diagnosticsFor,
+  languageForPath as validationLanguage,
+} from "@lodestone/editor";
+import Editor, { DiffEditor } from "@monaco-editor/react";
 import type * as MonacoNS from "monaco-editor";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -42,6 +46,10 @@ export type CodeEditorProps = {
 };
 
 const MARKER_OWNER = "lodestone";
+/** Separate owner so syntax checks never replace Skript reload markers. */
+const VALIDATION_OWNER = "lodestone-validation";
+/** Wait for a pause in typing before re-validating. */
+const VALIDATION_DELAY_MS = 300;
 
 type EditorInstance = MonacoNS.editor.IStandaloneCodeEditor;
 
@@ -300,6 +308,55 @@ export function CodeEditor(props: CodeEditorProps) {
     editor.focus();
   }, [reveal, mounted]);
 
+  // YAML, JSON and .properties files are checked as you type; problems show
+  // as squiggles (with the parser's message on hover).
+  useEffect(() => {
+    const editor = mounted ? editorRef.current : null;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    const kind = validationLanguage(path, model.getValue());
+    if (!["yaml", "json", "properties", "toml"].includes(kind)) return;
+
+    let timer: number | undefined;
+    const validate = () => {
+      const content = model.getValue();
+      monaco.editor.setModelMarkers(
+        model,
+        VALIDATION_OWNER,
+        diagnosticsFor(content, kind).map((problem) => {
+          const start = model.getPositionAt(problem.from);
+          const end = model.getPositionAt(Math.max(problem.to, problem.from));
+          const sameSpot =
+            start.lineNumber === end.lineNumber && start.column === end.column;
+          return {
+            startLineNumber: start.lineNumber,
+            startColumn: start.column,
+            endLineNumber: end.lineNumber,
+            // Underline at least to the end of the word or line.
+            endColumn: sameSpot
+              ? model.getLineMaxColumn(end.lineNumber)
+              : end.column,
+            message: problem.message,
+            severity:
+              problem.severity === "error"
+                ? monaco.MarkerSeverity.Error
+                : monaco.MarkerSeverity.Warning,
+          };
+        }),
+      );
+    };
+    validate();
+    const subscription = model.onDidChangeContent(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(validate, VALIDATION_DELAY_MS);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      subscription.dispose();
+      monaco.editor.setModelMarkers(model, VALIDATION_OWNER, []);
+    };
+  }, [mounted, path]);
+
   // Sync external value changes without resetting the model wholesale, which
   // would clobber the caret and undo stack. Typing itself already updates the
   // model, so this is a no-op for normal edits.
@@ -369,5 +426,57 @@ export function CodeEditor(props: CodeEditorProps) {
         options={options}
       />
     </div>
+  );
+}
+
+/**
+ * Side-by-side, read-only comparison of an earlier version (left) with the
+ * current text (right), highlighted like the editor.
+ */
+export function CodeDiff({
+  path,
+  original,
+  modified,
+}: {
+  path: string;
+  original: string;
+  modified: string;
+}) {
+  const [theme, setTheme] = useState<string>(EDITOR_THEMES.light);
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () =>
+      setTheme(
+        root.classList.contains("dark")
+          ? EDITOR_THEMES.dark
+          : EDITOR_THEMES.light,
+      );
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <DiffEditor
+      height="100%"
+      width="100%"
+      language={languageForPath(path)}
+      original={original}
+      modified={modified}
+      theme={theme}
+      options={{
+        readOnly: true,
+        originalEditable: false,
+        renderSideBySide: true,
+        minimap: { enabled: false },
+        fontSize: 13,
+        lineHeight: 21,
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        fontFamily:
+          "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+      }}
+    />
   );
 }

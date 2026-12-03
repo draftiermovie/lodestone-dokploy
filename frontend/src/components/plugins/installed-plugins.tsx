@@ -9,6 +9,7 @@ import {
   TriangleAlertIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PluginIcon } from "@/components/plugins/plugin-icon";
@@ -30,8 +31,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fileHref } from "@/lib/editor";
 import { errorMessage } from "@/lib/files";
 import { cn } from "@/lib/utils";
 
@@ -324,6 +326,16 @@ export function InstalledPlugins({ serverId }: { serverId: number }) {
                         <span className="font-mono">{plugin.file}</span>
                       </p>
                     </div>
+                    <Link
+                      href={fileHref(serverId, `plugins/${plugin.file}`)}
+                      className={cn(
+                        buttonVariants({ size: "sm", variant: "ghost" }),
+                        "hidden text-muted-foreground sm:inline-flex",
+                      )}
+                      title="Browse this jar and its plugin.yml"
+                    >
+                      plugin.yml
+                    </Link>
                     {updates.has(plugin.file) && (
                       <Button
                         size="sm"

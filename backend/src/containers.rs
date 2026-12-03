@@ -22,6 +22,8 @@ const DEFAULT_MEMORY: &str = "2G";
 /// The itzg image runs the server as UID/GID 1000, so files are managed as that
 /// user to keep them writable for the server.
 const DEFAULT_FILE_USER: &str = "1000:1000";
+/// OpenSSH configured for chrooted SFTP-only users.
+const DEFAULT_SFTP_IMAGE: &str = "docker.io/atmoz/sftp:alpine";
 const RCON_TIMEOUT: Duration = Duration::from_secs(10);
 /// Seconds the server gets to save the world after SIGTERM before it is killed.
 /// The runtime default of 10 s can cut off saving large worlds.
@@ -43,6 +45,8 @@ pub struct Runtime {
     /// Image used for short-lived file-management containers. Defaults to the
     /// server image, which already has the needed coreutils, findutils and tar.
     file_image: String,
+    /// Image of the per-server SFTP containers.
+    sftp_image: String,
     memory: String,
     file_user: String,
     pub port_base: u16,
@@ -305,6 +309,7 @@ impl Runtime {
             binary: env("CONTAINER_RUNTIME", "podman"),
             image: env("MC_IMAGE", DEFAULT_IMAGE),
             file_image: env("MC_FILE_IMAGE", &env("MC_IMAGE", DEFAULT_IMAGE)),
+            sftp_image: env("SFTP_IMAGE", DEFAULT_SFTP_IMAGE),
             memory: env("MC_MEMORY", DEFAULT_MEMORY),
             file_user: env("MC_FILE_USER", DEFAULT_FILE_USER),
             port_base: std::env::var("MC_PORT_BASE")
@@ -759,7 +764,89 @@ impl Runtime {
     /// Remove a service's container and its named data volume. A failure here
     /// is logged by the caller; the database row is removed either way so an
     /// unreachable runtime cannot strand services in the panel.
+    /// Name of a server's SFTP container (see `sftp.rs`).
+    pub fn sftp_container(container: &str) -> String {
+        format!("{container}-sftp")
+    }
+
+    /// Start an SFTP-only SSH container for a server: OpenSSH from the
+    /// `SFTP_IMAGE` image (default `atmoz/sftp`), the data volume mounted at
+    /// `/home/<user>/data` inside a chroot, and files owned by the same
+    /// user and group as the file manager uses. Replaces an existing one.
+    pub async fn create_sftp(
+        &self,
+        container: &str,
+        server_id: i64,
+        host_port: u16,
+        exposure: crate::services::Exposure,
+        user: &str,
+        password: &str,
+    ) -> Result<(), String> {
+        let name = Self::sftp_container(container);
+        let _ = self.run_checked(&["rm", "--force", &name]).await;
+        let (uid, gid) = self
+            .file_user
+            .split_once(':')
+            .unwrap_or((self.file_user.as_str(), self.file_user.as_str()));
+        let label = format!("{SERVER_LABEL}.sftp={server_id}");
+        let publish = publish_arg(exposure, host_port, 22);
+        let volume = format!("{container}-data:/home/{user}/data");
+        // Host keys live in their own volume, so clients do not see a new
+        // key after a password change or a re-created container.
+        let keys = format!("{name}-keys:/etc/ssh/lodestone-keys");
+        let account = format!("{user}:{password}:{uid}:{gid}");
+        let script = "set -e; cd /etc/ssh/lodestone-keys; \
+            [ -f ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -f ssh_host_ed25519_key -N ''; \
+            [ -f ssh_host_rsa_key ] || ssh-keygen -q -t rsa -b 4096 -f ssh_host_rsa_key -N ''; \
+            cp ssh_host_ed25519_key* ssh_host_rsa_key* /etc/ssh/; \
+            exec /entrypoint \"$@\"";
+        self.run_checked(&[
+            "run",
+            "--detach",
+            "--pull=missing",
+            "--name",
+            &name,
+            "--label",
+            &label,
+            "--restart",
+            "unless-stopped",
+            "--publish",
+            &publish,
+            "--volume",
+            &volume,
+            "--volume",
+            &keys,
+            "--memory",
+            "64m",
+            "--pids-limit",
+            "64",
+            "--entrypoint",
+            "sh",
+            &self.sftp_image,
+            "-c",
+            script,
+            "sh",
+            &account,
+        ])
+        .await
+        .map(|_| ())
+    }
+
+    /// Stop and delete a server's SFTP container, if it has one.
+    pub async fn remove_sftp(&self, container: &str) -> Result<(), String> {
+        let name = Self::sftp_container(container);
+        match self.run_checked(&["rm", "--force", &name]).await {
+            Ok(_) => Ok(()),
+            Err(error) if error.to_lowercase().contains("no such container") => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub async fn remove_service(&self, container: &str) -> Result<(), String> {
+        // The SFTP container mounts the data volume; it has to go first.
+        let _ = self.remove_sftp(container).await;
+        let keys = format!("{}-keys", Self::sftp_container(container));
+        let _ = self.run_checked(&["volume", "rm", "-f", &keys]).await;
         let removed = self
             .run_checked(&["rm", "-f", "--volumes", container])
             .await;

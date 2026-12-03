@@ -28,3 +28,19 @@ export const CodeEditor = dynamic(
     ),
   },
 );
+
+/** The Monaco diff view, loaded only in the browser like {@link CodeEditor}. */
+export const CodeDiff = dynamic(
+  () => import("@/components/code-editor").then((mod) => mod.CodeDiff),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-full place-items-center text-sm text-muted-foreground">
+        <HugeiconsIcon
+          icon={LoaderCircleIcon}
+          className="size-5 animate-spin motion-reduce:animate-none"
+        />
+      </div>
+    ),
+  },
+);

@@ -18,3 +18,4 @@ toml = { version = "0.8", features = ["parse"] }
 time = "0.3.55"
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }

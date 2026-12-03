@@ -444,7 +444,7 @@ const CREDENTIALS_FILE: &str = "lodestone-credentials.txt";
 
 /// A random 32-character password (128 bits, lowercase hex). Hex keeps it
 /// safe in connection strings, shell commands and env files without quoting.
-fn generate_password() -> String {
+pub(crate) fn generate_password() -> String {
     format!("{:032x}", rand::random::<u128>())
 }
 
@@ -551,18 +551,19 @@ fn normalize_command(input: &str) -> Result<String, &'static str> {
     Ok(command.to_string())
 }
 
-fn host_port_is_free(port: u16) -> bool {
+pub(crate) fn host_port_is_free(port: u16) -> bool {
     TcpListener::bind(("0.0.0.0", port)).is_ok()
 }
 
 /// Lowest port at or above the configured base that no Lodestone server uses and
 /// nothing else on the host is currently listening on.
 async fn next_free_port(state: &AppState) -> Result<u16, ApiError> {
-    let used: HashSet<i64> = sqlx::query_scalar::<_, i64>("SELECT port FROM servers")
+    let used: HashSet<i64> = sqlx::query_as::<_, (i64, i64)>("SELECT port, sftp_port FROM servers")
         .fetch_all(&state.db)
         .await
         .map_err(|_| internal("Could not allocate a port."))?
         .into_iter()
+        .flat_map(|(port, sftp)| [port, sftp])
         .collect();
 
     (state.runtime.port_base..=u16::MAX)
@@ -578,12 +579,13 @@ async fn check_requested_port(state: &AppState, port: u16) -> Result<(), ApiErro
             "Choose a port between {MIN_PORT} and 65535."
         )));
     }
-    let taken = sqlx::query_scalar::<_, i64>("SELECT id FROM servers WHERE port = $1")
-        .bind(i64::from(port))
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|_| internal("Could not check the port."))?
-        .is_some();
+    let taken =
+        sqlx::query_scalar::<_, i64>("SELECT id FROM servers WHERE port = $1 OR sftp_port = $1")
+            .bind(i64::from(port))
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|_| internal("Could not check the port."))?
+            .is_some();
     if taken {
         return Err(conflict(format!(
             "Port {port} is already used by another server."

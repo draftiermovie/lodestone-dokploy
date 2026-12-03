@@ -17,6 +17,7 @@ mod roles;
 mod s3;
 mod servers;
 mod services;
+mod sftp;
 mod skript;
 mod subusers;
 mod usage;
@@ -151,6 +152,11 @@ async fn main() {
         .route("/v0/servers/{id}/console", get(servers::console))
         .route("/v0/servers/{id}/activity", get(activity::list))
         .route("/v0/servers/{id}/connection", get(servers::connection))
+        .route("/v0/servers/{id}/sftp", get(sftp::get).put(sftp::set))
+        .route(
+            "/v0/servers/{id}/sftp/password",
+            post(sftp::rotate_password),
+        )
         .route("/v0/servers/{id}/skript/reload", post(skript::reload))
         .route("/v0/servers/{id}/usage", get(usage::history))
         .route("/v0/servers/{id}/exposure", put(servers::update_exposure))
@@ -198,6 +204,16 @@ async fn main() {
             get(files::read).put(files::write),
         )
         .route("/v0/servers/{id}/files/download", get(files::download))
+        .route("/v0/servers/{id}/files/archive", get(files::archive))
+        .route(
+            "/v0/servers/{id}/files/archive/entry",
+            get(files::archive_entry),
+        )
+        .route("/v0/servers/{id}/files/history", get(files::history))
+        .route(
+            "/v0/servers/{id}/files/history/content",
+            get(files::history_content),
+        )
         .route("/v0/servers/{id}/files/folders", post(files::create_folder))
         .route("/v0/servers/{id}/files/move", post(files::rename))
         .route("/v0/servers/{id}/plugins", get(plugins::list))

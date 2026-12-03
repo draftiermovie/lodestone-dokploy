@@ -221,6 +221,16 @@ export type ServersResponse = {
   servers: ServerWithState[];
 };
 
+/** An earlier version of a file (`GET /v0/servers/{id}/files/history`). */
+export type FileVersion = {
+  id: string;
+  /** When this content was replaced by a save, Unix milliseconds. */
+  savedAt: number;
+  size: number;
+};
+
+export type FileHistoryResponse = { path: string; versions: FileVersion[] };
+
 /** One problem from `POST /v0/servers/{id}/skript/reload`. */
 export type ScriptProblem = {
   line?: number;

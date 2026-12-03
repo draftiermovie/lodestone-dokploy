@@ -35,7 +35,14 @@ export type OpenFile = {
   status: FileStatus;
   error: { message: string; canDownload: boolean } | null;
   dirty: boolean;
+  /** A .zip or .jar, shown in the archive viewer instead of the editor. */
+  archive?: boolean;
 };
+
+/** Archives are browsed, not opened as text. */
+export function isArchivePath(path: string) {
+  return /\.(zip|jar)$/i.test(path);
+}
 
 type PendingNavigation = { paths: string[]; action: () => void };
 type Conflict = { path: string; remote: string };
@@ -222,6 +229,16 @@ export function FileEditorProvider({
 
   const loadFile = useCallback(
     async (path: string) => {
+      if (isArchivePath(path)) {
+        commitFiles((draft) => {
+          const file = draft[path];
+          if (file) {
+            file.status = "ready";
+            file.archive = true;
+          }
+        });
+        return;
+      }
       if (loadingRef.current.has(path)) return;
       loadingRef.current.add(path);
       const controller = new AbortController();

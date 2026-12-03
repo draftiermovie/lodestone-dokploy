@@ -92,6 +92,26 @@ const eventStyles: Record<string, EventStyle> = {
     category: "server",
     text: (detail) => <>removed the plugin {detail}</>,
   },
+  sftp_enabled: {
+    icon: Settings01Icon,
+    tone: "amber",
+    category: "server",
+    text: (detail) => (
+      <>turned on SFTP{detail ? <> on port {detail}</> : null}</>
+    ),
+  },
+  sftp_disabled: {
+    icon: Settings01Icon,
+    tone: "gray",
+    category: "server",
+    text: () => <>turned off SFTP</>,
+  },
+  sftp_password_changed: {
+    icon: Settings01Icon,
+    tone: "amber",
+    category: "server",
+    text: () => <>created a new SFTP password</>,
+  },
   skript_reloaded: {
     icon: RotateCwIcon,
     tone: "sky",

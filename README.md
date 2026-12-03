@@ -25,6 +25,8 @@ Today, Minecraft is the first fully supported workload. The platform underneath 
 | Route-based multi-tab editor with diagnostics and completions | Shipped |
 | Settings, owner selection, server icons, activity log | Shipped |
 | Sub-users with per-capability permissions | Shipped |
+| File history (last 10 versions, diff and restore), .zip/.jar browsing, YAML/JSON checks in the editor | Shipped |
+| SFTP access per server (own port from `SFTP_PORT_BASE`, generated password) | Shipped |
 | **Databases** — a server kind like Minecraft: PostgreSQL, MySQL, MariaDB, MongoDB, Redis or Valkey with a version picker, private by default, generated passwords, Database tab with connection strings | Shipped |
 | **Web services** — deploy, proxy, and manage app containers | On the roadmap |
 | **Discord bots** — tokens, restarts, and log streaming | On the roadmap |
@@ -120,6 +122,10 @@ Each service is an [`itzg/minecraft-server`](https://github.com/itzg/docker-mine
 | `S3_SECRET_KEY`     | dev key from `deploy/garage/generated.env`  | backend  | S3 secret key                                                 |
 | `COOKIE_SECURE`     | request scheme                             | backend  | Force/override the `Secure` flag on the session cookie         |
 | `ALLOWED_IMAGE_PREFIXES`   | unset (any image)                   | backend  | Comma-separated registry prefixes allowed for Docker services |
+| `SFTP_PORT_BASE`           | `2022`                              | backend  | First host port for per-server SFTP access |
+| `SFTP_IMAGE`               | `docker.io/atmoz/sftp:alpine`       | backend  | Image of the per-server SFTP containers |
+| `MODRINTH_API_URL`         | `https://api.modrinth.com/v2`       | backend  | Modrinth API (or a mirror) for plugin search and updates |
+| `SPIGET_API_URL`           | `https://api.spiget.org/v2`         | backend  | Spiget API (or a mirror) for Spigot plugins |
 
 ### Database
 

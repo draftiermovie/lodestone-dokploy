@@ -5,6 +5,7 @@ import {
   CheckmarkCircle02Icon,
   Download01Icon,
   FileCodeIcon,
+  HistoryIcon,
   LoaderCircleIcon,
   RotateCwIcon,
   SaveIcon,
@@ -21,8 +22,10 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { ArchiveViewer } from "@/components/archive-viewer";
 import type { EditorMarker } from "@/components/code-editor";
 import { useFileEditor } from "@/components/file-editor-provider";
+import { FileHistory } from "@/components/file-history";
 import { FileTree } from "@/components/file-tree";
 import { CodeEditor } from "@/components/lazy-code-editor";
 import { Button } from "@/components/ui/button";
@@ -69,6 +72,8 @@ export function FileEditorWorkspace({
     serverKind,
   } = useFileEditor();
   const [reloads, setReloads] = useState<Record<string, ReloadState>>({});
+  /** The file whose history is open, if any. */
+  const [historyPath, setHistoryPath] = useState<string | null>(null);
   // The file a "jump to line" belongs to, so it never moves another tab.
   const [reveal, setReveal] = useState<{
     path: string;
@@ -304,6 +309,24 @@ export function FileEditorWorkspace({
           )}
           <Button
             type="button"
+            variant={historyPath === path ? "secondary" : "ghost"}
+            size="icon"
+            className="size-7"
+            onClick={() =>
+              setHistoryPath((current) => (current === path ? null : path))
+            }
+            disabled={
+              file?.archive ||
+              (file?.status !== "ready" && file?.status !== "saving")
+            }
+            aria-label="File history"
+            aria-pressed={historyPath === path}
+            title="History"
+          >
+            <HugeiconsIcon icon={HistoryIcon} className="size-4" />
+          </Button>
+          <Button
+            type="button"
             variant="ghost"
             size="icon"
             className="size-7"
@@ -359,7 +382,9 @@ export function FileEditorWorkspace({
             // Keep the editor mounted while saving so focus, caret and undo
             // history survive the save.
             .filter(
-              (open) => open.status === "ready" || open.status === "saving",
+              (open) =>
+                !open.archive &&
+                (open.status === "ready" || open.status === "saving"),
             )
             .map((open) => (
               <CodeEditor
@@ -374,6 +399,27 @@ export function FileEditorWorkspace({
                 reveal={reveal?.path === open.path ? reveal : null}
               />
             ))}
+          {file?.archive && <ArchiveViewer serverId={serverId} path={path} />}
+          {historyPath === path && file && !file.archive && (
+            <FileHistory
+              serverId={serverId}
+              path={path}
+              current={file.content}
+              canRestore={canWrite}
+              onClose={() => setHistoryPath(null)}
+              onRestore={async (content) => {
+                updateContent(path, content);
+                const saved = await saveAsync(path);
+                if (saved) {
+                  toast.success(`Restored ${fileName(path)}`);
+                  setHistoryPath(null);
+                } else {
+                  toast.error("Could not save the restored version.");
+                }
+                return saved;
+              }}
+            />
+          )}
           {file?.status === "error" && (
             <div className="absolute inset-0 z-10 grid place-items-center bg-background p-6 text-center">
               <div className="max-w-sm">

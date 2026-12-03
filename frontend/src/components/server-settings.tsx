@@ -20,6 +20,7 @@ import { AvatarPicker } from "@/components/avatar-picker";
 import { ComposeEditor } from "@/components/compose-editor";
 import { ServerAvatar } from "@/components/server-avatar";
 import { ServerNetworkAccess } from "@/components/server-network-access";
+import { ServerSftp } from "@/components/server-sftp";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -475,6 +476,10 @@ export function ServerSettings({
 
         {server.kind !== "blank" && (
           <ServerNetworkAccess server={server} canManage={canManage} />
+        )}
+
+        {server.status === "ready" && (
+          <ServerSftp serverId={server.id} canManage={canManage} />
         )}
 
         {server.service && (
