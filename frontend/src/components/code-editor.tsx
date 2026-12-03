@@ -281,10 +281,14 @@ export function CodeEditor(props: CodeEditorProps) {
     );
   }, [markers, mounted]);
 
+  // Jump once per request (`nonce`), not again when the prop reappears.
+  const revealedRef = useRef<number | null>(null);
   useEffect(() => {
     const editor = mounted ? editorRef.current : null;
     const model = editor?.getModel();
     if (!editor || !model || !reveal) return;
+    if (revealedRef.current === reveal.nonce) return;
+    revealedRef.current = reveal.nonce;
     const line = Math.min(Math.max(reveal.line, 1), model.getLineCount());
     editor.revealLineInCenter(line);
     editor.setSelection({

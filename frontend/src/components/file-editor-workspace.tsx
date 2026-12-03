@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,9 @@ let pendingTabFocus = false;
 function isSkriptScript(path: string) {
   return /^plugins\/skript\/scripts\/.+\.sk$/i.test(path);
 }
+
+/** Shared empty list, so files without problems keep a stable prop. */
+const NO_MARKERS: EditorMarker[] = [];
 
 type ReloadState =
   | { status: "running" }
@@ -65,9 +69,12 @@ export function FileEditorWorkspace({
     serverKind,
   } = useFileEditor();
   const [reloads, setReloads] = useState<Record<string, ReloadState>>({});
-  const [reveal, setReveal] = useState<{ line: number; nonce: number } | null>(
-    null,
-  );
+  // The file a "jump to line" belongs to, so it never moves another tab.
+  const [reveal, setReveal] = useState<{
+    path: string;
+    line: number;
+    nonce: number;
+  } | null>(null);
   const canReload =
     serverKind === "minecraft" && canCommand && isSkriptScript(path);
   const reload = reloads[path];
@@ -118,23 +125,28 @@ export function FileEditorWorkspace({
     }
   }, [files, path, saveAsync, serverId]);
 
-  const markersFor = (target: string): EditorMarker[] => {
-    const state = reloads[target];
-    if (state?.status !== "done") return [];
-    return state.result.problems.flatMap((problem) =>
-      problem.line
-        ? [
-            {
-              line: problem.line,
-              message: problem.code
-                ? `${problem.message}\n\n${problem.code}`
-                : problem.message,
-              severity: problem.severity,
-            },
-          ]
-        : [],
-    );
-  };
+  // Computed once per reload result: a new array on every render would make
+  // the editor re-apply markers at their original lines after each edit.
+  const markersByPath = useMemo(() => {
+    const result: Record<string, EditorMarker[]> = {};
+    for (const [target, state] of Object.entries(reloads)) {
+      if (state.status !== "done") continue;
+      result[target] = state.result.problems.flatMap((problem) =>
+        problem.line
+          ? [
+              {
+                line: problem.line,
+                message: problem.code
+                  ? `${problem.message}\n\n${problem.code}`
+                  : problem.message,
+                severity: problem.severity,
+              },
+            ]
+          : [],
+      );
+    }
+    return result;
+  }, [reloads]);
   const tablistRef = useRef<HTMLDivElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const file = files[path];
@@ -358,8 +370,8 @@ export function FileEditorWorkspace({
                 onSave={() => save(open.path)}
                 readOnly={!canWrite}
                 hidden={open.path !== path}
-                markers={markersFor(open.path)}
-                reveal={open.path === path ? reveal : null}
+                markers={markersByPath[open.path] ?? NO_MARKERS}
+                reveal={reveal?.path === open.path ? reveal : null}
               />
             ))}
           {file?.status === "error" && (
@@ -401,6 +413,7 @@ export function FileEditorWorkspace({
           state={reload}
           onReveal={(line) =>
             setReveal((current) => ({
+              path,
               line,
               nonce: (current?.nonce ?? 0) + 1,
             }))

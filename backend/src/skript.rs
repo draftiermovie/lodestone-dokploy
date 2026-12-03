@@ -180,10 +180,28 @@ pub fn parse_problems(raw: &str) -> Vec<ScriptProblem> {
     problems
 }
 
+/// Whether a line is part of a warning. Skript starts warning lines with gold
+/// or yellow (`§6` header, `§e` details) and error lines with red, so only the
+/// line's first colour counts: the message itself may quote script text with
+/// its own colour codes.
 fn is_warning(raw_line: &str) -> bool {
-    // Skript prints warnings in yellow (§e / &e) and errors in red.
-    let lower = raw_line.to_ascii_lowercase();
-    lower.contains("§e") || lower.contains("\u{1b}[0;33") || lower.contains("\u{1b}[33")
+    let section = raw_line.find('§');
+    let ansi = raw_line.find("\u{1b}[");
+    match (section, ansi) {
+        (Some(s), a) if a.is_none_or(|a| s < a) => raw_line[s + '§'.len_utf8()..]
+            .chars()
+            .next()
+            .is_some_and(|code| matches!(code.to_ascii_lowercase(), 'e' | '6')),
+        (_, Some(a)) => {
+            let params = &raw_line[a + 2..];
+            let end = params.find('m').unwrap_or(params.len());
+            // ANSI yellow / bright yellow: 33 or 93, possibly after "0;".
+            params[..end]
+                .split(';')
+                .any(|part| part == "33" || part == "93")
+        }
+        _ => false,
+    }
 }
 
 fn strip_log_prefix(line: &str) -> &str {
@@ -361,6 +379,20 @@ mod tests {
         assert_eq!(problems[1].code.as_deref(), Some("set {_x} to 1"));
         assert_eq!(problems[1].severity, Severity::Warning);
         assert!(reload_finished(&strip_formatting(raw), "warp.sk"));
+    }
+
+    /// An error that quotes yellow text from the script stays an error.
+    #[test]
+    fn quoted_colour_codes_do_not_turn_errors_into_warnings() {
+        let raw = "§c§lLine 4:§7 (warp.sk)§r\n\
+                   §c    Can't understand this condition/effect: sennd \"§eHi\"§r\n\
+                   §6    Line: §7sennd \"§eHi\"§r\n\
+                   \u{20}§r";
+        let problems = parse_problems(raw);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(problems[0].severity, Severity::Error);
+        assert!(is_warning("\u{1b}[0;33m    Unused variable\u{1b}[0m"));
+        assert!(!is_warning("\u{1b}[0;31m    Bad effect \u{1b}[0;33m"));
     }
 
     #[test]

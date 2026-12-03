@@ -79,12 +79,13 @@ async fn sample(state: &AppState) -> Result<(), sqlx::Error> {
     // Align samples to the interval so every server shares timestamps.
     let step = SAMPLE_INTERVAL.as_secs() as i64;
     let now = unix_now() / step * step;
-    let mut tx = state.db.begin().await?;
+    // One insert per server, outside a transaction: a server deleted since
+    // the list was read must not cost every other server its sample.
     for (id, container) in &rows {
         let Some(usage) = stats.get(container) else {
             continue;
         };
-        sqlx::query(
+        let inserted = sqlx::query(
             "INSERT INTO server_usage
                  (server_id, sampled_at, cpu_percent, memory_bytes, memory_limit_bytes)
              VALUES ($1, $2, $3, $4, $5)
@@ -95,10 +96,13 @@ async fn sample(state: &AppState) -> Result<(), sqlx::Error> {
         .bind(usage.cpu_percent)
         .bind(i64::try_from(usage.memory_bytes).unwrap_or(i64::MAX))
         .bind(i64::try_from(usage.memory_limit_bytes).unwrap_or(i64::MAX))
-        .execute(&mut *tx)
-        .await?;
+        .execute(&state.db)
+        .await;
+        if let Err(error) = inserted {
+            eprintln!("Could not record usage of server {id}: {error}");
+        }
     }
-    tx.commit().await
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]

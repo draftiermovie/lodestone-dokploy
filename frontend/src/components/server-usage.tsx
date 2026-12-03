@@ -67,20 +67,28 @@ export function ServerUsage({
   const [history, setHistory] = useState<UsageHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the newest request may update the chart, so a slow response for
+  // the previous range cannot replace the current one.
+  const requestRef = useRef(0);
   const load = useCallback(async () => {
+    const request = ++requestRef.current;
     try {
       const response = await fetch(
         `/v0/servers/${serverId}/usage?range=${range}`,
         { cache: "no-store" },
       );
+      if (request !== requestRef.current) return;
       if (!response.ok) {
         throw new Error(
           await errorMessage(response, "Could not load the usage history."),
         );
       }
-      setHistory((await response.json()) as UsageHistory);
+      const data = (await response.json()) as UsageHistory;
+      if (request !== requestRef.current) return;
+      setHistory(data);
       setError(null);
     } catch (cause) {
+      if (request !== requestRef.current) return;
       setError(
         cause instanceof Error
           ? cause.message
@@ -103,9 +111,9 @@ export function ServerUsage({
     latest && history && Date.now() / 1000 - latest.t < 3 * 60
       ? latest
       : undefined;
-  const memoryLimit = memoryLimitMb
-    ? memoryLimitMb * 1024 * 1024
-    : latest?.memoryLimitBytes;
+  // Without a limit of its own a container may use the host's memory; that
+  // is not shown as a limit.
+  const memoryLimit = memoryLimitMb ? memoryLimitMb * 1024 * 1024 : undefined;
 
   return (
     <div className="mx-auto grid max-w-5xl gap-5">

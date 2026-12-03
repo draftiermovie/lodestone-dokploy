@@ -73,6 +73,12 @@ const eventStyles: Record<string, EventStyle> = {
     category: "server",
     text: () => <>changed the server settings</>,
   },
+  skript_reloaded: {
+    icon: RotateCwIcon,
+    tone: "sky",
+    category: "server",
+    text: (detail) => <>reloaded the script {detail}</>,
+  },
   exposure_changed: {
     icon: ShieldCheckIcon,
     tone: "amber",
