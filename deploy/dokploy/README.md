@@ -47,6 +47,9 @@ pushed tag.
   database listens directly on the host (starting at `MC_PORT_BASE`, 25565 by
   default). Open those ports in your firewall. Private databases listen on
   `127.0.0.1` only.
+- **SFTP ports.** When SFTP is turned on for a server it gets its own port,
+  starting at `SFTP_PORT_BASE` (2022 by default, set it on the `lodestone`
+  service). Open that range in your firewall too.
 - **Data.** The panel's SQLite database and service templates live in the
   `lodestone-data` volume (`/data`). Each server keeps its files in its own
   Docker volume named `granite-mc-…-data`. Back these up.
