@@ -3,7 +3,8 @@
 /.moon/hooks/
 /.moon/docker/
 
-# Rust
+# Rust (workspace build directory; /backend/target/ is from before the workspace)
+/target/
 /backend/target/
 
 # Node / Next.js

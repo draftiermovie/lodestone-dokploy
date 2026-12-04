@@ -12,14 +12,26 @@ ARG NODE_VERSION=22
 
 # ---------------------------------------------------------------- API build
 FROM rust:${RUST_VERSION}-bookworm AS api
-WORKDIR /src/backend
-COPY backend/Cargo.toml backend/Cargo.lock ./
-# Cache dependencies separately from the application source.
-RUN mkdir src && echo 'fn main() {}' > src/main.rs \
- && cargo build --release --locked \
- && rm -rf src target/release/deps/lodestone_backend* target/release/lodestone-backend*
-COPY backend/ ./
-RUN cargo build --release --locked \
+# The Rust code is a Cargo workspace at the repository root: the API in
+# backend/ and the shared crates in crates/.
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY backend/Cargo.toml backend/
+COPY crates/lodestone-runtime/Cargo.toml crates/lodestone-runtime/
+COPY crates/lodestone-protocol/Cargo.toml crates/lodestone-protocol/
+# Cache dependencies separately from the application source: build once with
+# stub sources, then drop everything built from the workspace's own crates so
+# the real sources are always compiled.
+RUN mkdir -p backend/src crates/lodestone-runtime/src crates/lodestone-protocol/src \
+ && echo 'fn main() {}' > backend/src/main.rs \
+ && touch crates/lodestone-runtime/src/lib.rs crates/lodestone-protocol/src/lib.rs \
+ && cargo build --release --locked -p lodestone-backend \
+ && rm -rf backend/src crates/lodestone-runtime/src crates/lodestone-protocol/src \
+      target/release/deps/lodestone_* target/release/deps/liblodestone_* \
+      target/release/.fingerprint/lodestone-* target/release/lodestone-backend*
+COPY backend/ backend/
+COPY crates/ crates/
+RUN cargo build --release --locked -p lodestone-backend \
  && cp target/release/lodestone-backend /lodestone-api
 
 # ---------------------------------------------------------------- web build

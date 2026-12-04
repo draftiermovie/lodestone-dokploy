@@ -13,7 +13,7 @@ use axum::{
 use axum_extra::extract::cookie::CookieJar;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use std::{collections::HashSet, net::TcpListener, time::Duration};
+use std::{collections::HashSet, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     sync::mpsc,
@@ -551,9 +551,7 @@ fn normalize_command(input: &str) -> Result<String, &'static str> {
     Ok(command.to_string())
 }
 
-pub(crate) fn host_port_is_free(port: u16) -> bool {
-    TcpListener::bind(("0.0.0.0", port)).is_ok()
-}
+pub(crate) use lodestone_runtime::host_port_is_free;
 
 /// Lowest port at or above the configured base that no Lodestone server uses and
 /// nothing else on the host is currently listening on.

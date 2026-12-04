@@ -14,7 +14,9 @@ tasks:
     command: 'cargo run'
     inputs:
       - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '/Cargo.toml'
+      - '/Cargo.lock'
+      - '/crates/**/*'
       - 'migrations/**/*'
       - 'src/**/*'
     deps:
@@ -25,24 +27,26 @@ tasks:
     command: 'cargo build'
     inputs:
       - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '/Cargo.toml'
+      - '/Cargo.lock'
+      - '/crates/**/*'
       - 'migrations/**/*'
       - 'src/**/*'
     outputs:
-      - 'target/debug/lodestone-backend'
+      - '/target/debug/lodestone-backend'
 
   check:
-    description: 'Type-check the API'
-    command: 'cargo check'
+    description: 'Type-check the Rust workspace (API and shared crates)'
+    command: 'cargo check --workspace'
 
   test:
-    description: 'Run Rust tests'
-    command: 'cargo test'
+    description: 'Run the Rust workspace tests'
+    command: 'cargo test --workspace'
 
   format:
     description: 'Format Rust sources'
-    command: 'cargo fmt'
+    command: 'cargo fmt --all'
 
   lint:
     description: 'Lint Rust sources with clippy'
-    command: 'cargo clippy --all-targets -- -D warnings'
+    command: 'cargo clippy --workspace --all-targets -- -D warnings'

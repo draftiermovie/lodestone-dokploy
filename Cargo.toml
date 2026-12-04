@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["backend", "crates/lodestone-runtime", "crates/lodestone-protocol"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"

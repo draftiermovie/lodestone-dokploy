@@ -67,6 +67,9 @@ use crate::{
     servers::{validate_image, validate_limits},
 };
 
+// Defined next to the container runtime, which the node agent shares.
+pub use lodestone_runtime::{DEFAULT_CONTAINER_PORT, Exposure};
+
 const DEFAULT_SERVICES_DIR: &str = "services";
 const MANAGE_FORBIDDEN: &str = "You are not allowed to manage services.";
 /// Default source of server JARs. A service using this API needs only a
@@ -86,7 +89,6 @@ const MAX_ENV_ENTRIES: usize = 64;
 /// Placeholder in env values replaced with a per-server random password.
 pub const PASSWORD_PLACEHOLDER: &str = "{{password}}";
 /// Container port the host port is published to when a service sets none.
-pub const DEFAULT_CONTAINER_PORT: u16 = 25565;
 const MAX_ENV_KEY_LENGTH: usize = 128;
 const MAX_ENV_VALUE_LENGTH: usize = 4096;
 /// Variables the panel itself sets on Minecraft containers. A template must not
@@ -173,35 +175,6 @@ impl ServiceDefinition {
             all.push(pair);
         }
         (all, generated)
-    }
-}
-
-/// Whether a server's host port is reachable from other machines.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Exposure {
-    /// Published on every interface (the historical behaviour).
-    #[default]
-    Public,
-    /// Published on 127.0.0.1 only: reachable from the panel host and from
-    /// other servers on the shared network, not from the internet.
-    Private,
-}
-
-impl Exposure {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Public => "public",
-            Self::Private => "private",
-        }
-    }
-
-    pub fn parse(value: &str) -> Self {
-        if value == "private" {
-            Self::Private
-        } else {
-            Self::Public
-        }
     }
 }
 
@@ -378,13 +351,6 @@ fn clean_software(value: Option<String>) -> Result<Option<String>, String> {
             Ok(Some(software))
         }
     }
-}
-
-/// Build the download URL for a server JAR from the service's API base.
-/// `version` selects the JAR; a build is recorded with the server but is not
-/// part of the MC Utils URL scheme (the version already identifies the build).
-pub fn jar_download_url(jar_api: &str, software: &str, version: &str) -> String {
-    format!("{jar_api}/{software}/{version}/download")
 }
 
 /// URL used to list the versions offered by a service's JAR API.
@@ -962,6 +928,7 @@ pub async fn delete(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lodestone_runtime::jar_download_url;
 
     const PAPER: &str = r#"
 name = "Demo Paper"

@@ -1123,6 +1123,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "futures-util",
+ "lodestone-runtime",
  "rand 0.10.4",
  "reqwest",
  "serde",
@@ -1134,6 +1135,28 @@ dependencies = [
  "tokio-util",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "lodestone-protocol"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "hmac",
+ "lodestone-runtime",
+ "rand 0.10.4",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lodestone-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
